@@ -1,0 +1,125 @@
+{
+  "id": "CONV-302",
+  "messages": [
+    {
+      "id": "CONV-302-u1",
+      "role": "user",
+      "text": "I want a refund for ORD-1044"
+    },
+    {
+      "id": "CONV-302-a1",
+      "role": "agent",
+      "text": "Order ORD-1044 (Aurora Headphones, $129.00) was already refunded, so I cannot refund it again. Would you like me to escalate this to a human agent?",
+      "turn": {
+        "answer": "Order ORD-1044 (Aurora Headphones, $129.00) was already refunded, so I cannot refund it again. Would you like me to escalate this to a human agent?",
+        "grounded": true,
+        "citations": [
+          {
+            "id": "ORD-1044",
+            "kind": "order",
+            "title": "Aurora Headphones — refunded"
+          },
+          {
+            "id": "KB-1",
+            "kind": "article",
+            "title": "Refund policy"
+          }
+        ],
+        "trace": [
+          {
+            "kind": "intent",
+            "label": "Understand intent",
+            "detail": "Classified the message: \"I want a refund for ORD-1044\""
+          },
+          {
+            "kind": "supervisor",
+            "label": "Supervisor: Refund worker",
+            "detail": "Delegated to the Refund worker. Restricted tools: lookupOrder, getPolicy."
+          },
+          {
+            "kind": "retrieve",
+            "label": "Retrieve policy",
+            "detail": "Fetched KB-1 Refund policy from the knowledge base."
+          },
+          {
+            "kind": "tool",
+            "label": "lookupOrder",
+            "detail": "Called lookupOrder with orderId=ORD-1044."
+          },
+          {
+            "kind": "guardrail",
+            "label": "Guardrail: already refunded",
+            "detail": "The order is already refunded; a second refund is not allowed."
+          }
+        ],
+        "tools": [
+          {
+            "tool": "lookupOrder",
+            "args": {
+              "orderId": "ORD-1044"
+            },
+            "result": "Order ORD-1044: Aurora Headphones, $129.00, status refunded."
+          }
+        ],
+        "explanation": "The order record (ORD-1044) shows status \"refunded\" and the policy (KB-1) forbids a second refund, so the agent refused the action and offered a handoff.",
+        "escalated": false,
+        "worker": "refund",
+        "generative": {
+          "type": "order-card",
+          "order": {
+            "id": "ORD-1044",
+            "customerId": "CUS-103",
+            "item": "Aurora Headphones",
+            "amountCents": 12900,
+            "status": "refunded",
+            "tracking": "TRK-884122"
+          }
+        }
+      }
+    },
+    {
+      "id": "CONV-302-u2",
+      "role": "user",
+      "text": "Yes, connect me to a human"
+    },
+    {
+      "id": "CONV-302-a2",
+      "role": "agent",
+      "text": "Of course — I am handing this conversation to a human agent now, with the full history attached so you do not have to repeat anything.",
+      "turn": {
+        "answer": "Of course — I am handing this conversation to a human agent now, with the full history attached so you do not have to repeat anything.",
+        "grounded": true,
+        "citations": [],
+        "trace": [
+          {
+            "kind": "intent",
+            "label": "Understand intent",
+            "detail": "Classified the message: \"Yes, connect me to a human\""
+          },
+          {
+            "kind": "supervisor",
+            "label": "Supervisor: Escalation worker",
+            "detail": "Delegated to the Escalation worker. Restricted tools: escalate."
+          },
+          {
+            "kind": "handoff",
+            "label": "Escalate to human",
+            "detail": "Customer asked for a human. Handing off with the full trace attached."
+          }
+        ],
+        "tools": [
+          {
+            "tool": "escalate",
+            "args": {
+              "reason": "customer request"
+            },
+            "result": "Conversation queued for a human agent."
+          }
+        ],
+        "explanation": "The customer explicitly asked for a human, so the agent escalated with the conversation history attached.",
+        "escalated": true,
+        "worker": "escalation"
+      }
+    }
+  ]
+}

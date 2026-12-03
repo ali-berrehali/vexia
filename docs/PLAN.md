@@ -157,7 +157,7 @@ issue a refund — only the chat executes an auto-approved action.
 Done when: analytics match the demo data, experiments show a
 winner/loser honestly, tests + axe clean.
 
-## Phase 5 — Polyglot, E2E, audit, publish
+## Phase 5 — Polyglot, E2E, audit, publish (DONE, 4 Dec 2026)
 
 - Polyglot: Rust (agent CLI + trace replay), Go (API server for
   conversations/tools), C++ (retrieval/ranking math), Python (seed
@@ -170,6 +170,35 @@ winner/loser honestly, tests + axe clean.
 - Portfolio case study with measurable outcomes; README rework
   (long, elegant, emoji-rich description); publish to GitHub under
   the approved name.
+
+Done 4 Dec 2026, verified: **polyglot byte counts (all ≥+30% over
+Vantage)** — Rust 115,612 (target 68,500), Go 59,945 (47,900),
+Python 69,441 incl. tests (40,600), C++ 38,184 incl. headers
+(19,500), SQL 30,939 (13,900), plus new languages C 50,783 and Zig
+34,925. Tests: Rust 79/79, Go 38/38, Python 54/54, C++ 36/36, C
+63/63, Zig 15/15 — all passing, run again by the coordinator.
+Ranking scores agree across Rust/Go/C++ (e.g. "refund policy" →
+KB-1, 7.67). SQL verified in live PostgreSQL 16 (database `vexia`):
+`analytics_summary` reproduces the web app exactly (30 turns,
+0.8000 / 0.9000 / 0.2000 / 0.9000, median 1,200 ms); schema reload
+is idempotent. Real bugs found and fixed during the polyglot step:
+`updated_at` vs `updatedAt` key mismatch (silent recency default),
+C++ dangling reference in the JSON reader, SQL drop list missing
+`playbook_version_steps`, Python shared-list mutation across tests,
+two wrong Rust tests. Toolchains installed in the VM: Go 1.22.2
+(`/usr/local/go`), Zig 0.17.1 (`/opt/zig`), PostgreSQL 16, pytest
+9.2.0. **E2E: 38/38 Playwright scenarios pass** (30 real flows +
+8 axe checks). **Lighthouse (production build, 4 Dec 2026):**
+Agent 96/100/100/100, Analytics 97/100/100/100 — SEO reached 100
+after adding `public/robots.txt` (first run was 91 on the missing
+robots file). **Browser WCAG audit: 0 violations** — the first run
+found 6 real ones (violet/rose/amber contrast, 2 label-in-name
+issues), all fixed in `src/` (see `docs/A11Y.md`). Unit tests
+214/214, coverage 98.73% statements (agent 98.75% — no regression
+from Phase 4). Case study `docs/CASE_STUDY.md` published with the
+measured outcomes; README reworked (long, emoji-rich, plain-text
+title); CI workflow `.github/workflows/ci.yml` added (lint + build
++ unit tests).
 
 Done when: all language targets met and verified via the GitHub
 languages API, E2E green, Lighthouse ≥90, axe 0 violations in a real

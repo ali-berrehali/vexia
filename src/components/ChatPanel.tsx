@@ -250,7 +250,7 @@ export default function ChatPanel() {
                     size="sm"
                     variant="ghost"
                     onClick={() => speak(message.id, message.text)}
-                    aria-label="Read this reply aloud"
+                    aria-label="Listen to this reply aloud"
                   >
                     Listen
                   </Button>
@@ -276,7 +276,7 @@ export default function ChatPanel() {
       )}
 
       {paused && (
-        <p role="status" className="rounded-md bg-amber/15 px-3 py-2 text-sm font-semibold text-amber-700">
+        <p role="status" className="rounded-md bg-amber/15 px-3 py-2 text-sm font-semibold text-amber-800">
           The conversation is paused while a human reviews this action.
         </p>
       )}
@@ -347,7 +347,7 @@ export default function ChatPanel() {
                 : 'Dictate a message'
               : 'Voice input is not supported in this browser'
           }
-          aria-label={listening ? 'Stop voice input' : 'Voice input'}
+          aria-label={listening ? 'Listening — stop voice input' : 'Voice input'}
           aria-pressed={listening}
           onClick={handleVoiceButton}
         >

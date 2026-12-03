@@ -1,0 +1,77 @@
+[
+  {
+    "id": "PB-1",
+    "title": "Refund within 30 days",
+    "steps": [
+      "Look up the order by its order number.",
+      "If the order is already refunded, refuse a second refund and offer a handoff to a human.",
+      "Otherwise confirm the amount and the 3–5 business day window, then ask the customer before issuing the refund."
+    ],
+    "status": "live",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "versions": [
+      {
+        "version": 1,
+        "title": "Refund within 30 days",
+        "steps": [
+          "Look up the order by its order number.",
+          "If the order is already refunded, refuse a second refund and offer a handoff to a human.",
+          "Otherwise confirm the amount and the 3–5 business day window, then ask the customer before issuing the refund."
+        ],
+        "changeSummary": "Initial version.",
+        "updatedAt": "2026-12-03T10:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "PB-2",
+    "title": "Order tracking",
+    "steps": [
+      "Ask for the order number when it is missing.",
+      "Report the status and tracking number from the order record only.",
+      "Never guess a delivery date."
+    ],
+    "status": "live",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "versions": [
+      {
+        "version": 1,
+        "title": "Order tracking",
+        "steps": [
+          "Ask for the order number when it is missing.",
+          "Report the status and tracking number from the order record only.",
+          "Never guess a delivery date."
+        ],
+        "changeSummary": "Initial version.",
+        "updatedAt": "2026-12-03T10:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "PB-3",
+    "title": "Cancel a subscription",
+    "steps": [
+      "Confirm the customer and plan first.",
+      "Cancellation takes effect at the end of the billing period; say so plainly.",
+      "No partial-period refund is issued."
+    ],
+    "status": "live",
+    "version": 1,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "versions": [
+      {
+        "version": 1,
+        "title": "Cancel a subscription",
+        "steps": [
+          "Confirm the customer and plan first.",
+          "Cancellation takes effect at the end of the billing period; say so plainly.",
+          "No partial-period refund is issued."
+        ],
+        "changeSummary": "Initial version.",
+        "updatedAt": "2026-12-03T10:00:00Z"
+      }
+    ]
+  }
+]

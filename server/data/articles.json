@@ -1,0 +1,20 @@
+[
+  {
+    "id": "KB-1",
+    "title": "Refund policy",
+    "body": "Orders can be refunded within 30 days of delivery. Refunds are issued to the original payment method and take 3–5 business days. Orders already marked refunded cannot be refunded again.",
+    "updatedAt": "2026-11-28"
+  },
+  {
+    "id": "KB-2",
+    "title": "Order tracking",
+    "body": "Every shipped order has a tracking number. Tracking updates appear within 24 hours of the parcel leaving the warehouse. Delivered orders show the delivery date and the name of the person who signed for the parcel.",
+    "updatedAt": "2026-12-02"
+  },
+  {
+    "id": "KB-3",
+    "title": "Cancelling a subscription",
+    "body": "A subscription can be cancelled at any time from Settings → Billing. Cancellation takes effect at the end of the current billing period; no partial-period refunds are issued.",
+    "updatedAt": "2026-12-01"
+  }
+]

@@ -1,0 +1,81 @@
+{
+  "id": "CONV-301",
+  "messages": [
+    {
+      "id": "CONV-301-u1",
+      "role": "user",
+      "text": "Where is my order ORD-1042?"
+    },
+    {
+      "id": "CONV-301-a1",
+      "role": "agent",
+      "text": "Order ORD-1042 (Aurora Headphones) is shipped. Tracking number TRK-884120.",
+      "turn": {
+        "answer": "Order ORD-1042 (Aurora Headphones) is shipped. Tracking number TRK-884120.",
+        "grounded": true,
+        "citations": [
+          {
+            "id": "ORD-1042",
+            "kind": "order",
+            "title": "Aurora Headphones — shipped"
+          },
+          {
+            "id": "KB-2",
+            "kind": "article",
+            "title": "Order tracking"
+          }
+        ],
+        "trace": [
+          {
+            "kind": "intent",
+            "label": "Understand intent",
+            "detail": "Classified the message: \"Where is my order ORD-1042?\""
+          },
+          {
+            "kind": "supervisor",
+            "label": "Supervisor: Order tracking worker",
+            "detail": "Delegated to the Order tracking worker. Restricted tools: lookupOrder."
+          },
+          {
+            "kind": "retrieve",
+            "label": "Retrieve tracking article",
+            "detail": "Fetched KB-2 Order tracking from the knowledge base."
+          },
+          {
+            "kind": "tool",
+            "label": "lookupOrder",
+            "detail": "Called lookupOrder with orderId=ORD-1042."
+          },
+          {
+            "kind": "answer",
+            "label": "Draft answer",
+            "detail": "Composed the status from the order record and KB-2."
+          }
+        ],
+        "tools": [
+          {
+            "tool": "lookupOrder",
+            "args": {
+              "orderId": "ORD-1042"
+            },
+            "result": "Order ORD-1042: Aurora Headphones, status shipped, tracking TRK-884120."
+          }
+        ],
+        "explanation": "The status and tracking number came from the order record (ORD-1042); the tracking explanation came from KB-2.",
+        "escalated": false,
+        "worker": "tracking",
+        "generative": {
+          "type": "order-card",
+          "order": {
+            "id": "ORD-1042",
+            "customerId": "CUS-101",
+            "item": "Aurora Headphones",
+            "amountCents": 12900,
+            "status": "shipped",
+            "tracking": "TRK-884120"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "ORD-1042",
+    "customerId": "CUS-101",
+    "item": "Aurora Headphones",
+    "amountCents": 12900,
+    "status": "shipped",
+    "tracking": "TRK-884120"
+  },
+  {
+    "id": "ORD-1043",
+    "customerId": "CUS-102",
+    "item": "Nimbus Keyboard",
+    "amountCents": 8900,
+    "status": "delivered",
+    "tracking": "TRK-884121"
+  },
+  {
+    "id": "ORD-1044",
+    "customerId": "CUS-103",
+    "item": "Aurora Headphones",
+    "amountCents": 12900,
+    "status": "refunded",
+    "tracking": "TRK-884122"
+  }
+]

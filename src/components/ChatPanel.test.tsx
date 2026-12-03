@@ -80,7 +80,7 @@ describe('ChatPanel — Phase 3', () => {
     vi.stubGlobal('speechSynthesis', { speak, cancel })
     vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
     render(<ChatPanel />)
-    const listenButton = screen.getByRole('button', { name: 'Read this reply aloud' })
+    const listenButton = screen.getByRole('button', { name: 'Listen to this reply aloud' })
     await userEvent.click(listenButton)
     expect(speak).toHaveBeenCalledTimes(1)
     expect((speak.mock.calls[0][0] as FakeUtterance).text).toContain('Hi Maya')

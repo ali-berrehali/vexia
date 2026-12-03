@@ -52,7 +52,7 @@ describe('ConversationsPage', () => {
   it('replays a conversation trace', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(screen.getByRole('button', { name: 'Replay CONV-302' }))
+    await user.click(screen.getByRole('button', { name: 'View replay of CONV-302' }))
     expect(screen.getByText('CONV-302 — Jonas Weber')).toBeInTheDocument()
     expect(screen.getByText('I want a refund for ORD-1044')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show reasoning trace (5 steps)' }))
@@ -63,7 +63,7 @@ describe('ConversationsPage', () => {
   it('lets the co-pilot fill the human reply, then sends it', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(screen.getByRole('button', { name: 'Replay CONV-302' }))
+    await user.click(screen.getByRole('button', { name: 'View replay of CONV-302' }))
     expect(screen.getByText('Suggested handoff reply')).toBeInTheDocument()
     const draft = screen.getByRole('article', { name: 'Suggested handoff reply' })
     await user.click(within(draft).getByRole('button', { name: 'Accept' }))
@@ -79,7 +79,7 @@ describe('ConversationsPage', () => {
   it('marks a handed-off conversation as resolved', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(screen.getByRole('button', { name: 'Replay CONV-302' }))
+    await user.click(screen.getByRole('button', { name: 'View replay of CONV-302' }))
     await user.click(screen.getByRole('button', { name: 'Mark as resolved' }))
     expect(screen.getByRole('status')).toHaveTextContent('CONV-302 marked as resolved.')
     expect(demoStore.conversations.getOne('CONV-302')?.status).toBe('Resolved by agent')

@@ -24,3 +24,24 @@ dist-ssr
 *.sw?
 
 coverage
+
+# Polyglot (Phase 5)
+cli/target/
+server/vexia-server
+cpp/build/
+cpp/vexia-rank
+scripts/__pycache__/
+scripts/.pytest_cache/
+.pytest_cache/
+*.pyc
+c/bin/
+c/build/
+c/vexia-guard
+zig/zig-out/
+zig/.zig-cache/
+zig/zig-cache/
+db/*.db
+
+# Playwright (Phase 5)
+playwright-report/
+test-results/

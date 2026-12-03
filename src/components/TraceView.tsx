@@ -87,7 +87,7 @@ export default function TraceView({ turn }: { turn: AgentTurn }) {
       </p>
 
       {!turn.grounded && (
-        <p className="mt-2 rounded-md bg-amber/15 px-2 py-1 text-sm font-semibold text-amber-700">
+        <p className="mt-2 rounded-md bg-amber/15 px-2 py-1 text-sm font-semibold text-amber-800">
           Not grounded — the agent refused rather than guessing.
         </p>
       )}

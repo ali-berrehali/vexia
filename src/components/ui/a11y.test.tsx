@@ -58,7 +58,7 @@ describe('axe baseline', () => {
         <App />
       </MemoryRouter>,
     )
-    await user.click(screen.getByRole('button', { name: 'Replay CONV-302' }))
+    await user.click(screen.getByRole('button', { name: 'View replay of CONV-302' }))
     expect(screen.getByText('CONV-302 — Jonas Weber')).toBeInTheDocument()
     const results = await axe.run(container)
     expect(results.violations).toEqual([])

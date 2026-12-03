@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CUS-101",
+    "name": "Maya Chen",
+    "email": "maya.chen@example.com",
+    "plan": "Growth"
+  },
+  {
+    "id": "CUS-102",
+    "name": "Jonas Weber",
+    "email": "jonas.weber@example.com",
+    "plan": "Starter"
+  },
+  {
+    "id": "CUS-103",
+    "name": "Priya Nair",
+    "email": "priya.nair@example.com",
+    "plan": "Scale"
+  }
+]

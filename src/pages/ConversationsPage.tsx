@@ -117,7 +117,7 @@ export default function ConversationsPage() {
             key: 'view',
             header: 'Replay',
             render: (row) => (
-              <Button size="sm" variant="secondary" onClick={() => setSelectedId(row.id)} aria-label={`Replay ${row.id}`}>
+              <Button size="sm" variant="secondary" onClick={() => setSelectedId(row.id)} aria-label={`View replay of ${row.id}`}>
                 View
               </Button>
             ),
