@@ -42,6 +42,19 @@ describe('approval gate', () => {
     expect(demoStore.orders.getOne('ORD-1042')!.status).toBe('refunded')
   })
 
+  it('falls back to the full order amount when an action has no amount', () => {
+    const result = executeAction({
+      id: 'act-no-amount',
+      kind: 'refund',
+      orderId: 'ORD-1042',
+      summary: 'Refund order ORD-1042.',
+      status: 'pending',
+      createdAt: '2026-12-03T00:00:00Z',
+    })
+    expect(result.ok).toBe(true)
+    expect(result.message).toContain('$129.00')
+  })
+
   it('refuses a second refund at execution time', () => {
     const order = demoStore.orders.getOne('ORD-1042')!
     executeAction(createRefundAction(order))

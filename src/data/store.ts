@@ -12,9 +12,9 @@ export interface DemoStore {
 }
 
 const SEED_CONVERSATIONS: Conversation[] = [
-  { id: 'CONV-301', customerId: 'CUS-101', customer: 'Maya Chen', topic: 'Order ORD-1042 tracking', status: 'Resolved by agent', channel: 'Chat' },
-  { id: 'CONV-302', customerId: 'CUS-102', customer: 'Jonas Weber', topic: 'Refund for ORD-1044', status: 'Handed off', channel: 'Chat' },
-  { id: 'CONV-303', customerId: 'CUS-103', customer: 'Priya Nair', topic: 'Cancel subscription', status: 'Resolved by agent', channel: 'Voice' },
+  { id: 'CONV-301', customerId: 'CUS-101', customer: 'Maya Chen', topic: 'Order ORD-1042 tracking', status: 'Resolved by agent', channel: 'Chat', startedAt: '2026-12-02' },
+  { id: 'CONV-302', customerId: 'CUS-102', customer: 'Jonas Weber', topic: 'Refund for ORD-1044', status: 'Handed off', channel: 'Chat', startedAt: '2026-12-03' },
+  { id: 'CONV-303', customerId: 'CUS-103', customer: 'Priya Nair', topic: 'Cancel subscription', status: 'Resolved by agent', channel: 'Voice', startedAt: '2026-12-01' },
 ]
 
 export const SEED_PLAYBOOKS: Playbook[] = [

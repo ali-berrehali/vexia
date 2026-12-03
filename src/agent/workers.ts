@@ -1,6 +1,7 @@
 import { formatAmount } from './demo'
 import { demoStore } from '../data/store'
 import { createCancelAction, createRefundAction } from './approval'
+import { loadSettings } from './settings'
 import type { AgentTurn, Customer, Order, ToolName, TraceStep, WorkerName } from './types'
 
 /**
@@ -98,13 +99,29 @@ export const refundWorker: Worker = {
         generative: { type: 'order-card', order },
       }
     }
+    // Auto-approval (Phase 4 settings): refunds at or below the
+    // workspace limit skip the approval gate. The worker never
+    // executes anything itself — it marks the action as not needing
+    // approval, and the chat executes it at once (see ChatPanel).
+    // A dry-run or a co-pilot draft therefore never issues a refund.
+    const settings = loadSettings()
+    const autoApproved = settings.refundApprovalLimitCents > 0 && order.amountCents <= settings.refundApprovalLimitCents
+    if (autoApproved) {
+      trace.push({
+        kind: 'guardrail',
+        label: 'Guardrail: auto-approved',
+        detail: `The refund of ${formatAmount(order.amountCents)} is within the workspace auto-approval limit of ${formatAmount(settings.refundApprovalLimitCents)}, so it skips the approval gate.`,
+      })
+    }
     trace.push({
       kind: 'answer',
       label: 'Draft answer',
       detail: 'Composed the refund confirmation from the order record and KB-1.',
     })
     return {
-      answer: `I can refund order ${order.id} (${order.item}, ${formatAmount(order.amountCents)}). The refund goes to the original payment method within 3–5 business days. I have prepared the refund — a human needs to approve it before it is issued.`,
+      answer: autoApproved
+        ? `I can refund order ${order.id} (${order.item}, ${formatAmount(order.amountCents)}). The refund goes to the original payment method within 3–5 business days. This refund is within the workspace auto-approval limit (${formatAmount(settings.refundApprovalLimitCents)}), so it will be issued automatically.`
+        : `I can refund order ${order.id} (${order.item}, ${formatAmount(order.amountCents)}). The refund goes to the original payment method within 3–5 business days. I have prepared the refund — a human needs to approve it before it is issued.`,
       grounded: true,
       citations: [
         { id: order.id, kind: 'order', title: `${order.item} — ${order.status}` },
@@ -118,11 +135,13 @@ export const refundWorker: Worker = {
           result: `Order ${order.id}: ${order.item}, ${formatAmount(order.amountCents)}, status ${order.status}.`,
         },
       ],
-      explanation: `The amount and status came from the order record (${order.id}); the 3–5 business day window came from the refund policy (KB-1).`,
+      explanation: autoApproved
+        ? `The amount and status came from the order record (${order.id}); the 3–5 business day window came from the refund policy (KB-1). The refund was within the auto-approval limit, so it skips the approval gate.`
+        : `The amount and status came from the order record (${order.id}); the 3–5 business day window came from the refund policy (KB-1).`,
       escalated: false,
       worker: 'refund',
       generative: { type: 'order-card', order },
-      requiresApproval: true,
+      requiresApproval: !autoApproved,
       pendingAction: createRefundAction(order),
     }
   },
@@ -214,9 +233,15 @@ export const subscriptionWorker: Worker = {
       label: 'Draft answer',
       detail: 'Composed the cancellation answer from KB-3 and the customer record.',
     })
+    // Cancellation approval (Phase 4 settings): when the workspace
+    // does not require an approval for cancellations, the action is
+    // marked as not needing one and the chat executes it at once.
+    // The worker itself never executes anything.
+    const settings = loadSettings()
+    const needsApproval = settings.requireApprovalForCancellation
     return {
       answer: customer
-        ? `${customer.name} is on the ${customer.plan} plan. A subscription can be cancelled at any time from Settings → Billing; it stays active until the end of the current billing period, with no partial-period refund. I have prepared the cancellation — a human needs to approve it before it takes effect.`
+        ? `${customer.name} is on the ${customer.plan} plan. A subscription can be cancelled at any time from Settings → Billing; it stays active until the end of the current billing period, with no partial-period refund.${needsApproval ? ' I have prepared the cancellation — a human needs to approve it before it takes effect.' : ' I have prepared the cancellation — the workspace does not require a human approval for cancellations, so it will take effect automatically.'}`
         : 'A subscription can be cancelled at any time from Settings → Billing. It stays active until the end of the current billing period, with no partial-period refund. Which account should I cancel it for?',
       grounded: true,
       citations: [
@@ -238,7 +263,7 @@ export const subscriptionWorker: Worker = {
       explanation: 'The cancellation rules came from KB-3; the plan name came from the customer record when one was identified.',
       escalated: false,
       worker: 'subscription',
-      ...(customer ? { requiresApproval: true, pendingAction: createCancelAction(customer) } : {}),
+      ...(customer ? { requiresApproval: needsApproval, pendingAction: createCancelAction(customer) } : {}),
     }
   },
 }
@@ -277,6 +302,29 @@ export const fallbackWorker: Worker = {
       label: 'Guardrail: no grounding',
       detail: 'No knowledge article, order, or customer record matches this question.',
     })
+    // Escalate ungrounded turns (Phase 4 settings): when the
+    // workspace is set that way, a question with no grounding is
+    // handed to a human instead of ending with a refusal.
+    const settings = loadSettings()
+    if (settings.escalateOnUngrounded) {
+      trace.push({
+        kind: 'handoff',
+        label: 'Escalate to human',
+        detail: 'No grounding for this question, and the workspace escalates ungrounded turns. Handing off with the full trace attached.',
+      })
+      return {
+        answer:
+          'I do not have workspace data on that, so I will not guess. I am handing this to a human agent now, with the full history attached so you do not have to repeat anything.',
+        grounded: false,
+        citations: [],
+        trace,
+        tools: [{ tool: 'escalate', args: { reason: 'no grounding' }, result: 'Conversation queued for a human agent.' }],
+        explanation:
+          'Nothing in the knowledge base or the workspace records covers this question, and the workspace is set to escalate ungrounded turns, so the agent handed off instead of answering from invented facts.',
+        escalated: true,
+        worker: 'fallback',
+      }
+    }
     return {
       answer:
         'I do not have workspace data on that, so I will not guess. I can help with orders, refunds, and subscriptions — or I can hand you to a human agent.',

@@ -5,6 +5,7 @@ import {
   RemoteModelEngine,
   resolveModelConfig,
 } from './model'
+import { DEFAULT_SETTINGS, saveSettings } from './settings'
 
 const VALID_REMOTE_TURN = {
   answer: 'Remote answer.',
@@ -28,6 +29,9 @@ describe('model layer', () => {
   beforeEach(() => {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
+    // resolveModelConfig reads the saved workspace settings; keep
+    // each test on the defaults.
+    localStorage.clear()
   })
 
   afterEach(() => {
@@ -60,6 +64,22 @@ describe('model layer', () => {
     vi.stubEnv('VITE_VEXIA_MODEL_API_KEY', 'test-key-123')
     expect(createModelEngine().name).toBe('remote')
     expect(resolveModelConfig().apiKey).toBe('test-key-123')
+  })
+
+  it('reads the provider from the saved settings when the environment does not set one', () => {
+    saveSettings({
+      ...DEFAULT_SETTINGS,
+      modelProvider: 'remote',
+      modelBaseUrl: 'https://model.example.test',
+      modelName: 'vexia-x',
+    })
+    const config = resolveModelConfig()
+    expect(config.provider).toBe('remote')
+    expect(config.baseUrl).toBe('https://model.example.test')
+    expect(config.model).toBe('vexia-x')
+    expect(config.apiKey).toBeUndefined()
+    // Remote without a key still falls back to the local engine.
+    expect(createModelEngine(config).name).toBe('local-demo')
   })
 
   it('the remote engine posts the prompt and returns the parsed turn', async () => {

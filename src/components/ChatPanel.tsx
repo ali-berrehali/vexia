@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { applyExecutedActions, createRefundAction, executeAction, rejectionMessage } from '../agent/approval'
+import { newMessageId } from '../agent/ids'
+import { applyExecutedActions, createRefundAction, executeAction, refundNeedsApproval, rejectionMessage } from '../agent/approval'
 import { loadCheckpoint, saveCheckpoint } from '../agent/checkpoints'
 import { formatAmount } from '../agent/demo'
 import { createModelEngine, type ModelEngine } from '../agent/model'
@@ -117,7 +118,7 @@ export default function ChatPanel() {
   async function send(text: string) {
     const trimmed = text.trim()
     if (!trimmed || escalated || paused) return
-    const userMessage: ChatMessage = { id: `m-${Date.now()}-u`, role: 'user', text: trimmed }
+    const userMessage: ChatMessage = { id: newMessageId('u'), role: 'user', text: trimmed }
     setMessages((previous) => [...previous, userMessage])
     setInput('')
     setModelError(null)
@@ -129,13 +130,22 @@ export default function ChatPanel() {
       return
     }
     const agentMessage: ChatMessage = {
-      id: `m-${Date.now()}-a`,
+      id: newMessageId('a'),
       role: 'agent',
       text: turn.answer,
       turn,
     }
     setMessages((previous) => [...previous, agentMessage])
-    if (turn.pendingAction) setPendingAction(turn.pendingAction)
+    if (turn.pendingAction) {
+      // Auto-approved by the workspace setting: execute at once, no
+      // pause and no approval card. Otherwise the conversation pauses
+      // until a human decides.
+      if (turn.requiresApproval === false) {
+        executeAutoApprovedAction(turn.pendingAction)
+      } else {
+        setPendingAction(turn.pendingAction)
+      }
+    }
     if (turn.escalated) setEscalated(true)
   }
 
@@ -152,14 +162,53 @@ export default function ChatPanel() {
   /** The Refund button on an order card: prepare the action, pause the conversation. */
   function requestRefund(order: Order) {
     if (paused || escalated) return
+    // Auto-approval (Phase 4 settings): refunds within the workspace
+    // limit are issued at once instead of waiting for a human.
+    if (!refundNeedsApproval(order)) {
+      executeAutoApprovedAction(createRefundAction(order))
+      return
+    }
     const action = createRefundAction(order)
     setPendingAction(action)
     const note: ChatMessage = {
-      id: `m-${Date.now()}-note`,
+      id: newMessageId('note'),
       role: 'agent',
       text: `Refund of ${formatAmount(order.amountCents)} for order ${order.id} is ready — it needs a human approval before it is issued.`,
     }
     setMessages((previous) => [...previous, note])
+  }
+
+  /** Show a refunded order as refunded in every order card that shows it. */
+  function markOrderRefunded(orderId: string) {
+    setMessages((previous) =>
+      previous.map((message) => {
+        const turn = message.turn
+        const order = turn?.generative?.order
+        if (turn && order && order.id === orderId) {
+          return {
+            ...message,
+            turn: { ...turn, generative: { type: 'order-card' as const, order: { ...order, status: 'refunded' as const } } },
+          }
+        }
+        return message
+      }),
+    )
+  }
+
+  /**
+   * Execute an action the workspace setting auto-approved (a refund
+   * within the limit, or a cancellation when approvals are off for
+   * them). No pause, no approval card — the confirmation message is
+   * the record, and the action is recorded for checkpoints.
+   */
+  function executeAutoApprovedAction(action: PendingAction) {
+    const result = executeAction(action)
+    setExecutedActions((previous) => [...previous, { ...action, status: 'approved' }])
+    if (action.kind === 'refund' && action.orderId) {
+      markOrderRefunded(action.orderId)
+    }
+    const confirmation: ChatMessage = { id: newMessageId('auto'), role: 'agent', text: result.message }
+    setMessages((previous) => [...previous, confirmation])
   }
 
   function approveAction(action: PendingAction) {
@@ -167,28 +216,15 @@ export default function ChatPanel() {
     setExecutedActions((previous) => [...previous, { ...action, status: 'approved' }])
     setPendingAction(null)
     if (action.kind === 'refund' && action.orderId) {
-      const orderId = action.orderId
-      setMessages((previous) =>
-        previous.map((message) => {
-          const turn = message.turn
-          const order = turn?.generative?.order
-          if (turn && order && order.id === orderId) {
-            return {
-              ...message,
-              turn: { ...turn, generative: { type: 'order-card' as const, order: { ...order, status: 'refunded' as const } } },
-            }
-          }
-          return message
-        }),
-      )
+      markOrderRefunded(action.orderId)
     }
-    const confirmation: ChatMessage = { id: `m-${Date.now()}-confirm`, role: 'agent', text: result.message }
+    const confirmation: ChatMessage = { id: newMessageId('confirm'), role: 'agent', text: result.message }
     setMessages((previous) => [...previous, confirmation])
   }
 
   function rejectPendingAction(action: PendingAction) {
     setPendingAction(null)
-    const note: ChatMessage = { id: `m-${Date.now()}-rej`, role: 'agent', text: rejectionMessage(action) }
+    const note: ChatMessage = { id: newMessageId('rej'), role: 'agent', text: rejectionMessage(action) }
     setMessages((previous) => [...previous, note])
   }
 

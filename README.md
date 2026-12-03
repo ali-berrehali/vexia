@@ -82,7 +82,7 @@ Key architectural ideas (borrowed as **ideas**, not code — see
 | 1 | Research, plan, design tokens, scaffold, agent workspace slice | **Done** |
 | 2 | Design-system components, data layer, playbooks, tests, a11y baseline | **Done** (3 Dec 2026 — 75 tests, 98.63% stmt coverage, axe 0 violations) |
 | 3 | Voice input/output, generative UI, supervisor + workers, human approval | **Done** (3 Dec 2026 — 151 tests, 98.93% stmt coverage, axe 0 violations) |
-| 4 | Analytics, conversations, experiments (A/B), settings, guardrails | Planned |
+| 4 | Analytics, conversations, experiments (A/B), settings, guardrails | **Done** (3 Dec 2026 — 214 tests, 98.75% stmt coverage on src/agent, axe 0 violations) |
 | 5 | Polyglot (+30% per language, C + Zig added), E2E, WCAG AA audit, publish | Planned |
 
 Full detail, verification steps, and done-criteria per phase:
@@ -105,7 +105,10 @@ Full detail, verification steps, and done-criteria per phase:
   `VITE_VEXIA_MODEL_NAME=…`. The remote endpoint is `POST /turn`
   with `{ prompt }`, returning a JSON `AgentTurn` that is validated
   before use. In production the key belongs in a server-side proxy,
-  not in a browser bundle.
+  not in a browser bundle. **Phase 4:** the workspace settings fill
+  in the provider, base URL, and model name when no environment
+  variable sets them; the API key only ever comes from the
+  environment and is never stored in settings.
 
 ## Design system
 

@@ -1,3 +1,4 @@
+import { SEED_TURN_RECORDS, computeAnalytics, formatRate } from '../agent/analytics'
 import ChatPanel from '../components/ChatPanel'
 import Wordmark from '../components/Wordmark'
 import Card from '../components/ui/Card'
@@ -5,9 +6,11 @@ import Card from '../components/ui/Card'
 /**
  * Agent workspace — the Phase 1 slice. A live demo conversation with
  * the agent loop: grounded answers, reasoning trace, citations,
- * guardrails, and human handoff. Stats use the Phase 2 Card component.
+ * guardrails, and human handoff. Stats use the Phase 2 Card component
+ * and the same computed demo sample as the Analytics page.
  */
 export default function AgentPage() {
+  const summary = computeAnalytics(SEED_TURN_RECORDS)
   return (
     <div className="space-y-6">
       <header className="space-y-1">
@@ -22,9 +25,9 @@ export default function AgentPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: 'Conversations today', value: '128' },
-          { label: 'Resolved by the agent', value: '86%' },
-          { label: 'Handed off to humans', value: '14' },
+          { label: 'Turns in the demo sample', value: String(summary.total) },
+          { label: 'Contained by the agent', value: formatRate(summary.containmentRate) },
+          { label: 'Handed off to humans', value: String(summary.escalated) },
         ].map((stat) => (
           <Card key={stat.label} title={stat.label}>
             <p className="text-2xl font-bold">{stat.value}</p>

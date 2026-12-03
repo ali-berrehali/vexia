@@ -1,5 +1,6 @@
 import { formatAmount } from './demo'
 import { demoStore } from '../data/store'
+import { loadSettings } from './settings'
 import type { Customer, Order, PendingAction } from './types'
 
 /**
@@ -16,6 +17,18 @@ let actionCounter = 0
 function newActionId(): string {
   actionCounter += 1
   return `act-${Date.now()}-${actionCounter}`
+}
+
+/**
+ * Whether a refund for this order needs a human approval. Reads the
+ * Phase 4 workspace setting: refunds at or below the auto-approval
+ * limit skip the gate (a limit of 0 means every refund needs one).
+ * The order-card Refund button and the refund worker both use this,
+ * so the two entry points agree.
+ */
+export function refundNeedsApproval(order: Order): boolean {
+  const settings = loadSettings()
+  return !(settings.refundApprovalLimitCents > 0 && order.amountCents <= settings.refundApprovalLimitCents)
 }
 
 export function createRefundAction(order: Order, amountCents?: number): PendingAction {

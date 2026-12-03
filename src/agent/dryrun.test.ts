@@ -48,4 +48,30 @@ describe('simulateDryRun', () => {
     expect(result.guardrails).toHaveLength(0)
     expect(result.expectedAnswer).toContain('TRK-884120')
   })
+
+  it('maps a handoff step to the escalate tool', () => {
+    const handoff = {
+      ...refundPlaybook,
+      versions: [{ ...refundPlaybook.versions[0], steps: ['Hand the conversation to a human agent.'] }],
+    }
+    const result = simulateDryRun(handoff, handoff.versions[0], 'Talk to a human')
+    expect(result.tools).toContain('escalate')
+  })
+
+  it('lists a guardrail once even when two steps infer it', () => {
+    const repeated = {
+      ...refundPlaybook,
+      versions: [
+        {
+          ...refundPlaybook.versions[0],
+          steps: [
+            'If the order is already refunded, refuse a second refund.',
+            'Never refund an order that is already refunded.',
+          ],
+        },
+      ],
+    }
+    const result = simulateDryRun(repeated, repeated.versions[0], 'Refund order ORD-1044')
+    expect(result.guardrails).toEqual(['Already-refunded check: refuse a second refund.'])
+  })
 })

@@ -1,4 +1,5 @@
 import { runAgentTurn } from './engine'
+import { loadSettings } from './settings'
 import type { AgentTurn, Citation, ToolCall, TraceStep } from './types'
 
 /**
@@ -14,6 +15,10 @@ import type { AgentTurn, Citation, ToolCall, TraceStep } from './types'
  *   VITE_VEXIA_MODEL_API_KEY=...       # required for remote
  *   VITE_VEXIA_MODEL_BASE_URL=...      # default: http://localhost:8787
  *   VITE_VEXIA_MODEL_NAME=...          # default: vexia-remote-1
+ *
+ * The workspace settings (Phase 4) fill in the provider, base URL,
+ * and model name when no environment variable sets them; the API key
+ * only ever comes from the environment and is never stored.
  *
  * The remote endpoint is a plain integration point (POST /turn with
  * `{ prompt }`, JSON `AgentTurn` back). In production the key belongs
@@ -113,10 +118,20 @@ export interface ModelConfig {
 
 export function resolveModelConfig(): ModelConfig {
   const env = import.meta.env
+  // Environment wins; the saved workspace settings (Phase 4) fill
+  // in whatever the environment does not set. The API key only ever
+  // comes from the environment — it is never stored in settings.
+  const settings = loadSettings()
+  const provider =
+    env.VITE_VEXIA_MODEL_PROVIDER === 'remote'
+      ? 'remote'
+      : env.VITE_VEXIA_MODEL_PROVIDER === 'local'
+        ? 'local'
+        : settings.modelProvider
   return {
-    provider: env.VITE_VEXIA_MODEL_PROVIDER === 'remote' ? 'remote' : 'local',
-    baseUrl: env.VITE_VEXIA_MODEL_BASE_URL ?? 'http://localhost:8787',
-    model: env.VITE_VEXIA_MODEL_NAME ?? 'vexia-remote-1',
+    provider,
+    baseUrl: env.VITE_VEXIA_MODEL_BASE_URL ?? settings.modelBaseUrl,
+    model: env.VITE_VEXIA_MODEL_NAME ?? settings.modelName,
     apiKey: env.VITE_VEXIA_MODEL_API_KEY || undefined,
   }
 }

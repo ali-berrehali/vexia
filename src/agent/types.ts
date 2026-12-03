@@ -163,4 +163,6 @@ export interface Conversation {
   topic: string
   status: 'Resolved by agent' | 'Handed off'
   channel: 'Chat' | 'Voice'
+  /** ISO date (YYYY-MM-DD) the conversation started. */
+  startedAt: string
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import axe from 'axe-core'
 import App from '../../App'
@@ -22,6 +23,7 @@ async function runAxeOnRoute(route: string) {
 describe('axe baseline', () => {
   beforeEach(() => {
     resetDemoStore()
+    localStorage.clear()
   })
 
   it('agent page: 0 violations', async () => {
@@ -36,6 +38,29 @@ describe('axe baseline', () => {
 
   it('playbooks page: 0 violations', async () => {
     const results = await runAxeOnRoute('/playbooks')
+    expect(results.violations).toEqual([])
+  })
+
+  it('analytics page: 0 violations', async () => {
+    const results = await runAxeOnRoute('/analytics')
+    expect(results.violations).toEqual([])
+  })
+
+  it('settings page: 0 violations', async () => {
+    const results = await runAxeOnRoute('/settings')
+    expect(results.violations).toEqual([])
+  })
+
+  it('conversations page with a replay open: 0 violations', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <MemoryRouter initialEntries={['/conversations']}>
+        <App />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Replay CONV-302' }))
+    expect(screen.getByText('CONV-302 — Jonas Weber')).toBeInTheDocument()
+    const results = await axe.run(container)
     expect(results.violations).toEqual([])
   })
 })
