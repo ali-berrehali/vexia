@@ -1,9 +1,15 @@
-import { useState } from 'react'
-import { runAgentTurn } from '../agent/engine'
-import type { ChatMessage } from '../agent/types'
+import { useEffect, useRef, useState } from 'react'
+import { applyExecutedActions, createRefundAction, executeAction, rejectionMessage } from '../agent/approval'
+import { loadCheckpoint, saveCheckpoint } from '../agent/checkpoints'
+import { formatAmount } from '../agent/demo'
+import { createModelEngine, type ModelEngine } from '../agent/model'
+import type { ChatMessage, Order, PendingAction } from '../agent/types'
+import ApprovalCard from './ApprovalCard'
+import OrderCard from './OrderCard'
 import TraceView from './TraceView'
 import Button from './ui/Button'
 import Input from './ui/Input'
+import { useVoice } from './useVoice'
 
 const SUGGESTIONS = [
   'Where is order ORD-1042?',
@@ -25,32 +31,165 @@ const SEED_MESSAGES: ChatMessage[] = [
   },
 ]
 
+interface RestoredState {
+  messages: ChatMessage[]
+  pendingAction: PendingAction | null
+  escalated: boolean
+  executedActions: PendingAction[]
+}
+
+/** Restore a checkpoint: messages, a waiting approval, and the order states the approvals produced. */
+function restoreFromCheckpoint(): RestoredState | null {
+  const checkpoint = loadCheckpoint()
+  if (!checkpoint) return null
+  const refundedIds = new Set(
+    checkpoint.executedActions
+      .filter((action) => action.kind === 'refund' && action.orderId)
+      .map((action) => action.orderId as string),
+  )
+  const messages = checkpoint.messages.map((message) => {
+    const turn = message.turn
+    const order = turn?.generative?.order
+    if (turn && order && refundedIds.has(order.id)) {
+      return {
+        ...message,
+        turn: { ...turn, generative: { type: 'order-card' as const, order: { ...order, status: 'refunded' as const } } },
+      }
+    }
+    return message
+  })
+  return { ...checkpoint, messages }
+}
+
 /**
- * Chat panel — the agent workspace slice for Phase 1, restyled on the
- * Phase 2 component library (Input + Button). Every agent reply runs
- * through the demo engine, so it always carries its trace, citations,
- * and explanation. Voice input arrives in Phase 3; the button is
- * present but honestly disabled until then.
+ * Chat panel — the agent workspace. Every agent reply runs through
+ * the pluggable model engine (local demo engine by default), so it
+ * always carries its trace, citations, worker, and explanation.
+ *
+ * Phase 3 additions: voice input (Web Speech API) and voice output
+ * (read replies aloud), generative UI (an order card renders inline
+ * on order turns), a supervisor + workers behind the engine, and a
+ * human approval gate with checkpoints — the conversation pauses on a
+ * mutating action until a human approves, rejects, or edits it, and
+ * the state survives a reload.
  */
 export default function ChatPanel() {
-  const [messages, setMessages] = useState<ChatMessage[]>(SEED_MESSAGES)
+  const [initial] = useState<RestoredState | null>(() => restoreFromCheckpoint())
+  const [messages, setMessages] = useState<ChatMessage[]>(initial?.messages ?? SEED_MESSAGES)
   const [input, setInput] = useState('')
-  const [escalated, setEscalated] = useState(false)
+  const [escalated, setEscalated] = useState(initial?.escalated ?? false)
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(initial?.pendingAction ?? null)
+  const [executedActions, setExecutedActions] = useState<PendingAction[]>(initial?.executedActions ?? [])
+  const [modelError, setModelError] = useState<string | null>(null)
+  // The engine is created once, lazily, from the environment config.
+  const [engine] = useState<ModelEngine>(() => createModelEngine())
 
-  function send(text: string) {
+  const {
+    recognitionSupported,
+    synthesisSupported,
+    listening,
+    speakingId,
+    voiceError,
+    startVoiceInput,
+    stopListening,
+    speak,
+    stopSpeaking,
+  } = useVoice()
+
+  // Re-apply executed actions to the store once on mount, so the
+  // workspace matches the restored conversation (a refunded order
+  // stays refunded after a reload).
+  const restoredRef = useRef(false)
+  useEffect(() => {
+    if (!restoredRef.current && initial) {
+      restoredRef.current = true
+      applyExecutedActions(initial.executedActions)
+    }
+  }, [initial])
+
+  // Persist the checkpoint on every change — reload resumes exactly here.
+  useEffect(() => {
+    saveCheckpoint({ version: 1, messages, pendingAction, escalated, executedActions })
+  }, [messages, pendingAction, escalated, executedActions])
+
+  const paused = pendingAction !== null
+
+  async function send(text: string) {
     const trimmed = text.trim()
-    if (!trimmed || escalated) return
+    if (!trimmed || escalated || paused) return
     const userMessage: ChatMessage = { id: `m-${Date.now()}-u`, role: 'user', text: trimmed }
-    const turn = runAgentTurn(trimmed)
+    setMessages((previous) => [...previous, userMessage])
+    setInput('')
+    setModelError(null)
+    let turn
+    try {
+      turn = await engine.generate(trimmed)
+    } catch (error) {
+      setModelError(error instanceof Error ? error.message : 'The model engine failed. The demo engine was not used.')
+      return
+    }
     const agentMessage: ChatMessage = {
       id: `m-${Date.now()}-a`,
       role: 'agent',
       text: turn.answer,
       turn,
     }
-    setMessages((previous) => [...previous, userMessage, agentMessage])
+    setMessages((previous) => [...previous, agentMessage])
+    if (turn.pendingAction) setPendingAction(turn.pendingAction)
     if (turn.escalated) setEscalated(true)
-    setInput('')
+  }
+
+  function handleVoiceButton() {
+    if (listening) {
+      stopListening()
+      return
+    }
+    startVoiceInput((transcript, isFinal) => {
+      if (isFinal) setInput(transcript)
+    })
+  }
+
+  /** The Refund button on an order card: prepare the action, pause the conversation. */
+  function requestRefund(order: Order) {
+    if (paused || escalated) return
+    const action = createRefundAction(order)
+    setPendingAction(action)
+    const note: ChatMessage = {
+      id: `m-${Date.now()}-note`,
+      role: 'agent',
+      text: `Refund of ${formatAmount(order.amountCents)} for order ${order.id} is ready — it needs a human approval before it is issued.`,
+    }
+    setMessages((previous) => [...previous, note])
+  }
+
+  function approveAction(action: PendingAction) {
+    const result = executeAction(action)
+    setExecutedActions((previous) => [...previous, { ...action, status: 'approved' }])
+    setPendingAction(null)
+    if (action.kind === 'refund' && action.orderId) {
+      const orderId = action.orderId
+      setMessages((previous) =>
+        previous.map((message) => {
+          const turn = message.turn
+          const order = turn?.generative?.order
+          if (turn && order && order.id === orderId) {
+            return {
+              ...message,
+              turn: { ...turn, generative: { type: 'order-card' as const, order: { ...order, status: 'refunded' as const } } },
+            }
+          }
+          return message
+        }),
+      )
+    }
+    const confirmation: ChatMessage = { id: `m-${Date.now()}-confirm`, role: 'agent', text: result.message }
+    setMessages((previous) => [...previous, confirmation])
+  }
+
+  function rejectPendingAction(action: PendingAction) {
+    setPendingAction(null)
+    const note: ChatMessage = { id: `m-${Date.now()}-rej`, role: 'agent', text: rejectionMessage(action) }
+    setMessages((previous) => [...previous, note])
   }
 
   return (
@@ -64,14 +203,75 @@ export default function ChatPanel() {
             }`}
           >
             <p className="text-sm leading-relaxed">{message.text}</p>
+            {message.role === 'agent' && synthesisSupported && (
+              <div className="mt-2">
+                {speakingId === message.id ? (
+                  <Button size="sm" variant="secondary" onClick={stopSpeaking} aria-label="Stop reading this reply aloud">
+                    Stop reading
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => speak(message.id, message.text)}
+                    aria-label="Read this reply aloud"
+                  >
+                    Listen
+                  </Button>
+                )}
+              </div>
+            )}
+            {message.turn?.generative?.type === 'order-card' && (
+              <div className="mt-3">
+                <OrderCard
+                  order={message.turn.generative.order}
+                  onRefund={requestRefund}
+                  refundDisabled={paused || escalated}
+                />
+              </div>
+            )}
             {message.turn && <TraceView turn={message.turn} />}
           </li>
         ))}
       </ol>
 
+      {pendingAction && (
+        <ApprovalCard action={pendingAction} onApprove={approveAction} onReject={rejectPendingAction} />
+      )}
+
+      {paused && (
+        <p role="status" className="rounded-md bg-amber/15 px-3 py-2 text-sm font-semibold text-amber-700">
+          The conversation is paused while a human reviews this action.
+        </p>
+      )}
+
+      {listening && (
+        <p role="status" aria-live="polite" className="rounded-md bg-violet/15 px-3 py-2 text-sm font-semibold text-violet-700">
+          Listening… speak now.
+        </p>
+      )}
+
+      {voiceError && (
+        <p role="alert" className="rounded-md bg-rose/15 px-3 py-2 text-sm font-semibold text-rose">
+          {voiceError}
+        </p>
+      )}
+
+      {modelError && (
+        <p role="alert" className="rounded-md bg-rose/15 px-3 py-2 text-sm font-semibold text-rose">
+          {modelError}
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-2" aria-label="Suggested questions">
         {SUGGESTIONS.map((suggestion) => (
-          <Button key={suggestion} variant="secondary" size="sm" onClick={() => send(suggestion)} disabled={escalated}>
+          <Button
+            key={suggestion}
+            variant="secondary"
+            size="sm"
+            onClick={() => void send(suggestion)}
+            disabled={escalated || paused}
+          >
             {suggestion}
           </Button>
         ))}
@@ -80,7 +280,7 @@ export default function ChatPanel() {
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          send(input)
+          void send(input)
         }}
         className="flex items-end gap-2"
       >
@@ -90,14 +290,34 @@ export default function ChatPanel() {
             label="Message the agent"
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder={escalated ? 'This conversation was handed off to a human.' : 'Ask about an order, a refund, a subscription…'}
-            disabled={escalated}
+            placeholder={
+              escalated
+                ? 'This conversation was handed off to a human.'
+                : paused
+                  ? 'Paused — decide on the action above first.'
+                  : 'Ask about an order, a refund, a subscription…'
+            }
+            disabled={escalated || paused}
           />
         </div>
-        <Button type="button" variant="secondary" disabled title="Voice input arrives in Phase 3" aria-label="Voice input (coming in Phase 3)">
-          Voice
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={!recognitionSupported || escalated || paused}
+          title={
+            recognitionSupported
+              ? listening
+                ? 'Stop voice input'
+                : 'Dictate a message'
+              : 'Voice input is not supported in this browser'
+          }
+          aria-label={listening ? 'Stop voice input' : 'Voice input'}
+          aria-pressed={listening}
+          onClick={handleVoiceButton}
+        >
+          {listening ? 'Listening…' : 'Voice'}
         </Button>
-        <Button type="submit" disabled={escalated || input.trim() === ''}>
+        <Button type="submit" disabled={escalated || paused || input.trim() === ''}>
           Send
         </Button>
       </form>

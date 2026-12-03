@@ -1,0 +1,112 @@
+import { formatAmount } from './demo'
+import { demoStore } from '../data/store'
+import type { Customer, Order, PendingAction } from './types'
+
+/**
+ * Human approval gate (Phase 3). The agent prepares a mutating action
+ * — a refund, a subscription cancellation — and the action waits here
+ * until a human approves, rejects, or edits it. Nothing in the
+ * workspace changes while an action is pending: `executeAction` is
+ * the only function that mutates records, and it is called only from
+ * the approval UI after an explicit approve.
+ */
+
+let actionCounter = 0
+
+function newActionId(): string {
+  actionCounter += 1
+  return `act-${Date.now()}-${actionCounter}`
+}
+
+export function createRefundAction(order: Order, amountCents?: number): PendingAction {
+  return {
+    id: newActionId(),
+    kind: 'refund',
+    orderId: order.id,
+    amountCents: amountCents ?? order.amountCents,
+    summary: `Refund ${formatAmount(amountCents ?? order.amountCents)} for order ${order.id} (${order.item}) to the original payment method.`,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  }
+}
+
+export function createCancelAction(customer: Customer): PendingAction {
+  return {
+    id: newActionId(),
+    kind: 'cancel-subscription',
+    customerId: customer.id,
+    summary: `Cancel ${customer.name}'s ${customer.plan} plan subscription. It stays active until the end of the current billing period; no partial-period refund is issued.`,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  }
+}
+
+export interface ActionResult {
+  ok: boolean
+  /** The message the agent sends after the decision. */
+  message: string
+}
+
+/**
+ * Execute an approved action. This is the ONLY place a pending action
+ * touches the workspace. It re-checks the guardrails at execution time
+ * (the order may have been refunded already by another path), so an
+ * approval can never produce a double refund.
+ */
+export function executeAction(action: PendingAction): ActionResult {
+  if (action.kind === 'refund' && action.orderId) {
+    const order = demoStore.orders.getOne(action.orderId)
+    if (!order) {
+      return { ok: false, message: `Order ${action.orderId} was not found, so nothing was refunded.` }
+    }
+    if (order.status === 'refunded') {
+      return {
+        ok: false,
+        message: `Order ${action.orderId} was already refunded, so no second refund was issued.`,
+      }
+    }
+    demoStore.orders.update(action.orderId, { status: 'refunded' })
+    const amount = action.amountCents ?? order.amountCents
+    return {
+      ok: true,
+      message: `Refund approved — ${formatAmount(amount)} for order ${action.orderId} (${order.item}) was issued to the original payment method. It arrives within 3–5 business days.`,
+    }
+  }
+
+  if (action.kind === 'cancel-subscription' && action.customerId) {
+    const customer = demoStore.customers.getOne(action.customerId)
+    if (!customer) {
+      return { ok: false, message: 'That account was not found, so nothing was cancelled.' }
+    }
+    return {
+      ok: true,
+      message: `Cancellation approved — ${customer.name}'s ${customer.plan} plan stays active until the end of the current billing period, then ends. No partial-period refund is issued.`,
+    }
+  }
+
+  return { ok: false, message: 'Unknown action — nothing was done.' }
+}
+
+/** The message the agent sends when a human rejects a pending action. */
+export function rejectionMessage(action: PendingAction): string {
+  if (action.kind === 'refund') {
+    return `No problem — the refund for order ${action.orderId} was not issued. Nothing changed on the order. Is there anything else I can help with?`
+  }
+  return 'No problem — the subscription was not cancelled. Nothing changed on the account. Is there anything else I can help with?'
+}
+
+/**
+ * Re-apply executed actions to the store — used when a checkpoint is
+ * restored after a reload, so the workspace matches the conversation
+ * history (a refunded order stays refunded).
+ */
+export function applyExecutedActions(actions: PendingAction[]): void {
+  for (const action of actions) {
+    if (action.kind === 'refund' && action.orderId && action.status === 'approved') {
+      const order = demoStore.orders.getOne(action.orderId)
+      if (order && order.status !== 'refunded') {
+        demoStore.orders.update(action.orderId, { status: 'refunded' })
+      }
+    }
+  }
+}

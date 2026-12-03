@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { AgentTurn } from '../agent/types'
+import { WORKER_LABELS } from '../agent/types'
 
 const STEP_ICONS: Record<string, string> = {
   intent: '◉',
+  supervisor: '⎇',
   retrieve: '⌕',
   tool: '⚙',
   guardrail: '⛨',
@@ -28,6 +30,11 @@ export default function TraceView({ turn }: { turn: AgentTurn }) {
       >
         {open ? 'Hide reasoning trace' : `Show reasoning trace (${turn.trace.length} steps)`}
       </button>
+
+      <p className="mt-1 text-xs text-text-faint">
+        Handled by the <span className="font-semibold text-text-soft">{WORKER_LABELS[turn.worker]} worker</span> — the
+        supervisor routed this turn and restricted its tools.
+      </p>
 
       {open && (
         <ol className="mt-3 space-y-2">

@@ -7,7 +7,8 @@ An AI-native agentic assistant workspace, built **from scratch** in
 React + TypeScript + Tailwind CSS. One workspace where a conversational
 AI agent resolves customer issues end to end: it understands intent,
 calls tools, answers with citations, explains itself, and hands off to
-a human when it should — across chat, and voice in a later phase.
+a human when it should — across chat and voice, with a human approval
+gate before any mutating action.
 
 ## Why this project
 
@@ -80,12 +81,31 @@ Key architectural ideas (borrowed as **ideas**, not code — see
 | --- | --- | --- |
 | 1 | Research, plan, design tokens, scaffold, agent workspace slice | **Done** |
 | 2 | Design-system components, data layer, playbooks, tests, a11y baseline | **Done** (3 Dec 2026 — 75 tests, 98.63% stmt coverage, axe 0 violations) |
-| 3 | Voice input/output, generative UI, supervisor + workers, human approval | Planned |
+| 3 | Voice input/output, generative UI, supervisor + workers, human approval | **Done** (3 Dec 2026 — 151 tests, 98.93% stmt coverage, axe 0 violations) |
 | 4 | Analytics, conversations, experiments (A/B), settings, guardrails | Planned |
 | 5 | Polyglot (+30% per language, C + Zig added), E2E, WCAG AA audit, publish | Planned |
 
 Full detail, verification steps, and done-criteria per phase:
 `docs/PLAN.md`.
+
+## Voice & model provider
+
+- **Voice** (Phase 3): the Voice button dictates a message through
+  the browser Web Speech API, with a visible "Listening…" state and
+  a graceful fallback when the browser has no speech support. Every
+  agent reply has a Listen button that reads it aloud, with a Stop
+  control. No audio is recorded or sent anywhere.
+- **Model engine** (Phase 3): the app talks to a `ModelEngine`, never
+  to a concrete model. The default is the local demo engine —
+  deterministic, offline, no keys. A remote engine is pluggable
+  behind environment variables (`.env`, never committed):
+  `VITE_VEXIA_MODEL_PROVIDER=remote`,
+  `VITE_VEXIA_MODEL_API_KEY=…`,
+  `VITE_VEXIA_MODEL_BASE_URL=…` (default `http://localhost:8787`),
+  `VITE_VEXIA_MODEL_NAME=…`. The remote endpoint is `POST /turn`
+  with `{ prompt }`, returning a JSON `AgentTurn` that is validated
+  before use. In production the key belongs in a server-side proxy,
+  not in a browser bundle.
 
 ## Design system
 

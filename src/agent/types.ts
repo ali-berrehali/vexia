@@ -28,6 +28,7 @@ export interface Citation {
 
 export type TraceStepKind =
   | 'intent'
+  | 'supervisor'
   | 'retrieve'
   | 'tool'
   | 'guardrail'
@@ -38,6 +39,47 @@ export interface TraceStep {
   kind: TraceStepKind
   label: string
   detail: string
+}
+
+/** The specialised worker that handled a turn (Phase 3 supervisor). */
+export type WorkerName = 'refund' | 'tracking' | 'subscription' | 'escalation' | 'fallback'
+
+export const WORKER_LABELS: Record<WorkerName, string> = {
+  refund: 'Refund',
+  tracking: 'Order tracking',
+  subscription: 'Subscription',
+  escalation: 'Escalation',
+  fallback: 'General',
+}
+
+/**
+ * Generative UI — a rich block the agent renders inline in the
+ * conversation instead of plain text. Phase 3 ships one block type:
+ * an order card. The card's actions never execute silently: a Refund
+ * goes through the human approval gate (see PendingAction).
+ */
+export interface GenerativeBlock {
+  type: 'order-card'
+  order: Order
+}
+
+export type PendingActionKind = 'refund' | 'cancel-subscription'
+
+/**
+ * A mutating action the agent has prepared but NOT executed. It sits
+ * in the approval gate until a human approves, rejects, or edits it.
+ * Nothing in the workspace changes while an action is pending.
+ */
+export interface PendingAction {
+  id: string
+  kind: PendingActionKind
+  orderId?: string
+  customerId?: string
+  /** Refund amount in cents; defaults to the full order amount. */
+  amountCents?: number
+  summary: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: string
 }
 
 export interface AgentTurn {
@@ -52,6 +94,14 @@ export interface AgentTurn {
   explanation: string
   /** True when the agent hands the conversation to a human. */
   escalated: boolean
+  /** The specialised worker that handled this turn. */
+  worker: WorkerName
+  /** Generative UI rendered inline with the answer, if any. */
+  generative?: GenerativeBlock
+  /** True when the turn prepared a mutating action that needs approval. */
+  requiresApproval?: boolean
+  /** The action waiting in the approval gate, if any. */
+  pendingAction?: PendingAction
 }
 
 export interface ChatMessage {

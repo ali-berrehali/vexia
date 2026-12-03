@@ -69,7 +69,7 @@ Done when: build + lint clean, tests pass with the coverage figure,
 axe 0 violations on the agent page, wordmark swapped to the chosen
 name.
 
-## Phase 3 — Voice, generative UI, supervisor + workers, approval
+## Phase 3 — Voice, generative UI, supervisor + workers, approval (DONE, 3 Dec 2026)
 
 - Voice input/output UI (Web Speech API in the browser; provider
   engine stays pluggable).
@@ -84,6 +84,32 @@ name.
 - Provider-agnostic model layer (`src/agent/`): local demo engine
   first, pluggable remote engine behind an environment key, never
   committed.
+
+Done 3 Dec 2026, verified: `npm run build` passes (59 modules),
+`npm run lint` 0 warnings/errors, `npm test` 151/151 pass,
+`npm run test:coverage` — **98.93% statements, 96.87% branches,
+100% functions, 100% lines** on src/agent + src/data (target was
+≥80%; Phase 2 was 98.63% statements — no regression). Axe: **0
+violations** on the agent page and on the approval-card state (see
+`docs/A11Y.md`). What landed: `src/agent/voice.ts` + `useVoice`
+(SpeechRecognition input with a visible listening state and a
+graceful fallback, speechSynthesis output with a stop control, both
+mocked in tests — no real microphone); `OrderCard` rendered inline
+on order turns, its Refund action going through the approval gate,
+never executing silently; `src/agent/supervisor.ts` +
+`src/agent/workers.ts` (refund / tracking / subscription /
+escalation / fallback, each with restricted tools, shown in the
+TraceView); `src/agent/approval.ts` (approve / reject / edit the
+amount — partial refunds allowed, execution re-checks guardrails,
+a second refund is refused); `src/agent/checkpoints.ts`
+(localStorage checkpoint: messages, pending action, escalation,
+executed actions — a reload resumes mid-approval and a refunded
+order stays refunded); `src/agent/model.ts` (local demo engine by
+default, `RemoteModelEngine` behind `VITE_VEXIA_MODEL_PROVIDER` +
+`VITE_VEXIA_MODEL_API_KEY`, key never logged or committed, remote
+responses validated before use). The engine's public contract
+`runAgentTurn` is unchanged — all Phase 1–2 answers, citations,
+and refusals behave exactly as before.
 
 Done when: voice flow works end to end in the browser, generative-UI
 cards render from agent turns, approval pauses and resumes correctly,
