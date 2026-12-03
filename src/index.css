@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("/fonts/PressStart2P-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-pixel: "Press Start 2P", ui-monospace, monospace;
+
+  /* Brand palette — the wordmark draws one colour per letter from this scale. */
+  --color-ink: #17122b;
+  --color-ink-soft: #2a2342;
+  --color-paper: #faf9ff;
+  --color-surface: #ffffff;
+  --color-muted: #f1eefb;
+  --color-sunken: #e9e4f7;
+  --color-line: #ddd5f2;
+  --color-text: #17122b;
+  --color-text-soft: #4c4468;
+  --color-text-faint: #5f6b7a;
+  --color-violet: #8b5cf6;
+  --color-cyan: #22d3ee;
+  --color-amber: #f59e0b;
+  --color-emerald: #34d399;
+  --color-rose: #fb7185;
+  --color-sky: #38bdf8;
+  --color-lime: #a3e635;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-paper text-text font-sans antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-violet);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
