@@ -1,28 +1,29 @@
 /**
  * Lighthouse audit (Phase 5).
  *
- * Launches the cached Chromium via Playwright, then runs Lighthouse
- * against the live page over the remote debugging port. Vexia has no
- * sign-in, so the pages are audited directly. This audits the real
- * production build served by `vite preview`, not the dev server.
+ * Starts Playwright's own Chromium, then runs Lighthouse against the
+ * live page through the remote debugging port. Vexia has no sign-in,
+ * so pages are audited directly. This measures the real production
+ * build served by `vite preview`, never the dev server.
  *
- * Usage: npm run build && npm run preview (port 4174) in another shell,
- * then: node scripts/lighthouse.mjs [path]  (default /)
- * Writes docs/LIGHTHOUSE.md with the scores, and prints them.
+ * Usage: npm run build, then npm run preview (port 4174) in another
+ * shell, then: node scripts/lighthouse.mjs [path]  (default /)
+ * Prints the scores and writes them to docs/LIGHTHOUSE.md.
  */
 import { writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import lighthouse from 'lighthouse'
 
-const CHROME =
-  process.env.PLAYWRIGHT_CHROMIUM_PATH ??
-  '/home/hatch/.cache/ms-playwright/chromium-1148/chrome-linux/chrome'
+// The browser is Playwright's installed Chromium (`npx playwright
+// install chromium`). PLAYWRIGHT_CHROMIUM_PATH may point at another
+// binary instead; leave it unset for the default.
+const CHROME = process.env.PLAYWRIGHT_CHROMIUM_PATH
 const BASE = 'http://localhost:4174'
 const PATH = process.argv[2] ?? '/'
 const pageUrl = `${BASE}${PATH}`
 
 const browser = await chromium.launch({
-  executablePath: CHROME,
+  ...(CHROME ? { executablePath: CHROME } : {}),
   args: ['--no-sandbox', '--remote-debugging-port=9222'],
 })
 const page = await browser.newPage()

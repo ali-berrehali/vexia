@@ -24,6 +24,34 @@ describe('classifyIntent', () => {
   it('falls back for ungrounded questions', () => {
     expect(classifyIntent('What is the weather on Mars?')).toBe('fallback')
   })
+
+  it('understands plain synonyms and a bare order number', () => {
+    expect(classifyIntent('money back for ORD-1043')).toBe('refund')
+    expect(classifyIntent('What is the status of my package 1042?')).toBe('tracking')
+    expect(classifyIntent('ord-1042?')).toBe('tracking')
+    // A four-digit number that is not a demo order stays a fallback.
+    expect(classifyIntent('I was born in 1999')).toBe('fallback')
+  })
+})
+
+describe('finding the order in a message', () => {
+  it('matches order ids in any case, with or without the ORD prefix', () => {
+    expect(runAgentTurn('ord-1042 status?').generative?.order.id).toBe('ORD-1042')
+    expect(runAgentTurn('What is the status of my package 1042?').generative?.order.id).toBe('ORD-1042')
+    expect(runAgentTurn('where is #1043').generative?.order.id).toBe('ORD-1043')
+  })
+
+  it('sends "money back" to the refund worker with the order attached', () => {
+    const turn = runAgentTurn('money back for ORD-1043')
+    expect(turn.worker).toBe('refund')
+    expect(turn.pendingAction?.orderId).toBe('ORD-1043')
+  })
+
+  it('does not invent an order from an unknown number', () => {
+    const turn = runAgentTurn('where is 9999')
+    expect(turn.worker).toBe('tracking')
+    expect(turn.generative).toBeUndefined()
+  })
 })
 
 describe('routeTurn — supervisor + workers', () => {

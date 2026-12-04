@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { askAgent, conversation } from './helpers'
+import { askAgent, conversation, withFailingRecogniser } from './helpers'
 
 test.describe('agent workspace', () => {
   test('agent page loads with stats, seed messages, and suggestions', async ({ page }) => {
@@ -122,10 +122,11 @@ test.describe('agent workspace', () => {
   })
 
   test('voice input fails gracefully in a browser without a working recogniser', async ({ page }) => {
+    // The recogniser here is the refusing stub (browsers disagree
+    // about real voice input), so the app must answer the failure
+    // with a polite alert instead of hanging in a listening state.
+    await withFailingRecogniser(page)
     await page.goto('/')
-    // This Chromium exposes webkitSpeechRecognition but its service
-    // refuses the request, so the app must surface the failure as a
-    // polite alert instead of hanging in a listening state.
     await page.getByRole('button', { name: 'Voice input' }).click()
     await expect(page.getByRole('alert')).toContainText('Voice input failed')
     await expect(page.getByText('Listening… speak now.')).toHaveCount(0)

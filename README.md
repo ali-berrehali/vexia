@@ -13,6 +13,37 @@ with citations, explains itself, and hands off to a human when it
 should — across chat 🎙️ and voice, with a human approval gate 🛡️
 before any mutating action.
 
+## ⚠️ Read this first — what the built-in agent is (and is not)
+
+- **The default engine is scripted, not a language model.** With no
+  setup at all, every answer comes from a fixed keyword matcher
+  (`src/agent/supervisor.ts`) over a tiny demo dataset: 3 orders
+  (`ORD-1042`, `ORD-1043`, `ORD-1044`), 3 customers, 3 knowledge
+  articles. It cannot understand free-form language.
+- **It only reacts to set phrasings.** A message is routed by trigger
+  words: `refund` / `money back` / `reimburse` → refund; `order` /
+  `track` / `where is` / `package` / `parcel` / `shipping` /
+  `delivery` / `status` → tracking; `cancel` → subscription; `human` /
+  `agent` / `escalate` → handoff to a person. Order IDs match in any
+  case (`ORD-1042`, `ord-1042`, `ord 1042`) or as a bare known number
+  (`1042`, `#1042`). A message with no trigger word and no known order
+  is refused ("I do not have workspace data on that…"). Works:
+  `Where is order ORD-1042?`, `Refund order ORD-1043`,
+  `Cancel Maya's subscription`. Refused:
+  `Can you help me with my purchase?`, `I want to return my headphones`.
+- **No real-model backend ships in this repo.** The remote engine
+  calls `POST {VITE_VEXIA_MODEL_BASE_URL}/turn` with
+  `{ prompt, model }` and expects a JSON `AgentTurn` in return.
+  **Nothing here implements `/turn`** — the bundled Go server only
+  serves `/api/health`, `/api/analytics`, `/api/conversations`,
+  `/api/playbooks`, and `/api/articles`. A real LLM needs a backend
+  you write and host yourself.
+- **Never put a real provider key in a `VITE_` variable.** Every
+  `VITE_*` value is baked into the public JavaScript bundle. A real
+  key lives only in your own server-side `/turn` proxy.
+- The numbers below (containment, resolution, and so on) come from a
+  fixed 30-turn **demo sample**, not from production traffic.
+
 ---
 
 ## 🌍 Polyglot — seven languages, each genuinely used
@@ -92,7 +123,9 @@ Every number is computed from the same 30-turn demo sample
 The 3 ungrounded turns are honest refusals — the agent refused rather
 than hallucinated. A refusal is a success, not a failure.
 
-**Quality:** 214 / 214 unit tests (98.73% statement coverage) ·
+**Quality:** 218 / 218 unit tests (98.74% statement coverage, measured
+over `src/agent` + `src/data` only — UI components and pages are
+outside the coverage scope) ·
 38 / 38 Playwright E2E scenarios · Lighthouse 96–100 across all
 categories · 0 axe violations in a real browser · 7 languages, each
 ≥30% bigger than the same language in Vantage.
@@ -193,17 +226,21 @@ Full detail, verification steps, and done-criteria per phase:
   agent reply has a Listen button that reads it aloud, with a Stop
   control. No audio is recorded or sent anywhere.
 - **Model engine** (Phase 3): the app talks to a `ModelEngine`, never
-  to a concrete model. The default is the local demo engine —
-  deterministic, offline, no keys. A remote engine is pluggable
-  behind environment variables (`.env`, never committed):
+  to a concrete model. The default is the local demo engine — a
+  scripted keyword matcher, deterministic, offline, no keys (see
+  "Read this first" above for the exact phrasings it understands).
+  A remote engine plugs in through environment variables (copy
+  `.env.example` to `.env`; `.env` is git-ignored):
   `VITE_VEXIA_MODEL_PROVIDER=remote`,
   `VITE_VEXIA_MODEL_API_KEY=…`,
   `VITE_VEXIA_MODEL_BASE_URL=…` (default `http://localhost:8787`),
   `VITE_VEXIA_MODEL_NAME=…`. The remote endpoint is `POST /turn`
-  with `{ prompt }`, returning a JSON `AgentTurn` that is validated
-  before use. In production the key belongs in a server-side proxy,
-  not in a browser bundle. **Phase 4:** the workspace settings fill
-  in the provider, base URL, and model name when no environment
+  with `{ prompt, model }`, returning a JSON `AgentTurn` that is
+  validated before use. **No `/turn` backend is included here — you
+  provide it.** Every `VITE_*` value ends up in the public JS bundle,
+  so a real provider key belongs in your server-side proxy, never in
+  `VITE_VEXIA_MODEL_API_KEY`. **Phase 4:** the workspace settings
+  fill in the provider, base URL, and model name when no environment
   variable sets them; the API key only ever comes from the
   environment and is never stored in settings.
 
@@ -216,26 +253,73 @@ visible focus, and AA contrast.
 
 ## 🚀 Getting started
 
+Only Node.js is needed for the web app itself; the other toolchains
+are for the polyglot modules.
+
+**What you need:**
+
+- Node.js 24 (the version CI runs; npm 10+)
+- Go ≥ 1.22 (for `server/`)
+- Rust / Cargo, stable, edition 2021 (for `cli/` — the first build
+  downloads `serde` / `serde_json` from crates.io)
+- Python 3 (tested with 3.12) plus `pip install pytest` (for `scripts/`)
+- GCC / G++ + make, any recent version, C11 / C++17 (for `c/` and `cpp/`)
+- Zig ≥ 0.15 (tested with 0.15.2 and 0.17.1, for `zig/`)
+- PostgreSQL 16, optional (only for `db/schema.sql`)
+
+**Web app** — every command runs from the repo root:
+
 ```
-npm install
-npm run dev     # local dev server
-npm run build   # type-check + production build
-npm run preview # serve the production build
-npm test        # unit tests (Vitest)
-npx playwright test   # end-to-end tests (needs a production build)
+npm ci                           # install the exact locked dependencies
+npx playwright install chromium  # one time: the browser for E2E tests
+npm run build                    # type-check + production build
+npm run lint                     # oxlint
+npm test                         # unit tests (Vitest)
+npm run test:coverage            # unit tests + coverage (src/agent + src/data)
+npx playwright test              # end-to-end tests (build first)
+npm run dev                      # local dev server (Ctrl+C to stop)
+npm run preview                  # serve the production build (Ctrl+C to stop)
 ```
 
-Polyglot tools (each in its own folder — run from the repo root):
+On Linux, when Chromium will not launch because system libraries are
+missing, run `npx playwright install --with-deps chromium` once
+(needs sudo). To run the E2E suite against your own Chromium or
+Chrome instead, set `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome`.
+
+**Polyglot modules** — also from the repo root:
 
 ```
-cargo test --manifest-path cli/Cargo.toml   # Rust CLI (79 tests)
-go test ./...                               # Go API (38 tests)
-pytest scripts/                             # Python seed + eval (54 tests)
-make -C cpp test                            # C++ ranking (36 checks)
-make -C c test                              # C guardrails (63 checks)
-zig test zig/src/trace.zig                 # Zig trace inspector (15 tests)
-psql -d vexia -f db/schema.sql             # SQL schema (PostgreSQL 16)
+(cd cli && cargo test)        # Rust CLI (79 tests)
+(cd server && go test ./...)  # Go API (38 tests)
+pytest scripts/               # Python seed + eval (54 tests)
+make -C cpp test              # C++ ranking (36 checks)
+make -C c test                # C guardrails (63 checks)
+(cd zig && zig build test)    # Zig trace inspector (15 tests)
 ```
+
+**SQL** — needs a running PostgreSQL 16 and a `vexia` database
+(`createdb vexia` first):
+
+```
+psql -d vexia -f db/schema.sql
+```
+
+## 🧩 Agent skill package
+
+The skill lives in `skill/`: `SKILL.md` (instructions + frontmatter),
+`scripts/` (`check-prereqs.sh`, `verify.sh`), and `references/`
+(`engine-limits.md`, `turn-contract.md`). It walks a coding agent
+through scaffolding Vexia, running it locally, and running the whole
+verification suite — and it states the scripted-engine limits from
+the section above before anything else. Build the distributable zip
+from the repo root:
+
+```
+python3 skill/build-package.py   # writes vexia-skill.zip (git-ignored)
+```
+
+Inside the zip: `SKILL.md`, `scripts/`, and `references/` at the
+root, plus a snapshot of this repo's source under `assets/vexia/`.
 
 ## 👤 Author
 

@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Secrets live in .env (never tracked); only the blank template ships
+.env
+.env.*
+!.env.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -45,3 +50,9 @@ db/*.db
 # Playwright (Phase 5)
 playwright-report/
 test-results/
+
+# Skill package zip, built by skill/build-package.py
+vexia-skill.zip
+
+# Verification logs, written by skill/scripts/verify.sh
+verify-logs/

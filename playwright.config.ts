@@ -1,24 +1,21 @@
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
 
 /**
- * Cached full-Chromium binary (chromium-1148). Playwright 1.65 defaults
- * to the headless-shell build, which is not in the cache, so the full
- * Chromium is used instead — no browser download is needed.
+ * Which browser the suite runs in. Leave PLAYWRIGHT_CHROMIUM_PATH
+ * unset and Playwright uses the Chromium it installed itself
+ * (`npx playwright install chromium`, one time). Set the variable
+ * to point at a different Chromium or Chrome binary when you need
+ * the suite to run against that one instead.
  */
-const cachedChromium = join(
-  homedir(),
-  '.cache/ms-playwright/chromium-1148/chrome-linux/chrome',
-)
+const browserBinary = process.env.PLAYWRIGHT_CHROMIUM_PATH
 
 /**
  * Playwright E2E configuration (Phase 5).
  *
  * Runs against the production build served by `vite preview` on
- * http://localhost:4174 (port 4173 is avoided so this never clashes
- * with another app served on the same machine). Headless Chromium
- * only; the browser binary comes from the Playwright cache
+ * http://localhost:4174 (port 4173 is skipped so the suite never
+ * clashes with another app on this machine). Headless Chromium
+ * only. The browser lives in Playwright's own cache
  * (~/.cache/ms-playwright) and is never committed.
  */
 export default defineConfig({
@@ -31,9 +28,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4174',
     trace: 'on-first-retry',
-    launchOptions: {
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH ?? cachedChromium,
-    },
+    ...(browserBinary ? { launchOptions: { executablePath: browserBinary } } : {}),
   },
   webServer: {
     command: 'npm run preview -- --port 4174 --strictPort',
