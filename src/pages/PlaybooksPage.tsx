@@ -115,9 +115,11 @@ export default function PlaybooksPage() {
         <div>
           <h1 className="text-2xl font-bold">Playbooks</h1>
           <p className="text-sm text-text-soft">
-            Plain-language procedures that govern how the agent behaves. Support
-            teams write the business logic; engineers own the integrations and
-            guardrails.
+            Plain-language procedures, versioned, with a dry-run
+            simulator. Note that in this demo the playbooks are only a
+            documentation and simulation surface: they never change what
+            the agent answers (the scripted engine does not read them),
+            and edits survive only until the page reloads.
           </p>
         </div>
         <Button onClick={openCreate}>New playbook</Button>

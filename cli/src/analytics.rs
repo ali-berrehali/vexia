@@ -223,8 +223,8 @@ pub fn filter_turns<'a>(
 ) -> Vec<&'a TurnRecord> {
     turns
         .iter()
-        .filter(|t| worker.map_or(true, |w| t.worker == w))
-        .filter(|t| day.map_or(true, |d| t.date == d))
+        .filter(|t| worker.is_none_or(|w| t.worker == w))
+        .filter(|t| day.is_none_or(|d| t.date == d))
         .collect()
 }
 

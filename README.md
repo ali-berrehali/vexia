@@ -1,17 +1,20 @@
 # VEXIA 🤖✨
 
-> **VEXIA — an AI-native agentic assistant workspace.** The brand is
-> the text **VEXIA** in Press Start 2P — gold pixel letters on a
-> near-black field, real text, never an image.
+> **VEXIA — a scripted demo of a customer-support agent workspace.**
+> The brand is the text **VEXIA** in Press Start 2P — gold pixel
+> letters on a near-black field, real text, never an image.
 
-**An AI agent that does the work — not a chatbot that talks about it.** 💬🔧
+**What an agent workspace looks like when every step is visible — tools, citations, traces, approvals, handoffs.** 💬🔧
 
-Vexia is a conversational AI assistant workspace, built **from scratch**
-in React + TypeScript + Tailwind CSS, where an AI agent resolves
-customer issues end to end: it understands intent, calls tools, answers
-with citations, explains itself, and hands off to a human when it
-should — across chat 🎙️ and voice, with a human approval gate 🛡️
-before any mutating action.
+Vexia is a demo of a customer-support agent workspace, built **from
+scratch** in React + TypeScript + Tailwind CSS. Its built-in agent is
+a deterministic, scripted keyword router over a small demo dataset —
+not a language model, and it does not understand free text. For the
+set phrasings it recognises, it routes the message to a worker, calls
+tools, answers with citations, explains itself, and hands off to a
+human — across chat 🎙️ and voice, with a human approval gate 🛡️
+before any mutating action. A real model can be plugged in through
+the `POST /turn` contract, but no such backend is included.
 
 ## ⚠️ Read this first — what the built-in agent is (and is not)
 
@@ -24,7 +27,9 @@ before any mutating action.
   words: `refund` / `money back` / `reimburse` → refund; `order` /
   `track` / `where is` / `package` / `parcel` / `shipping` /
   `delivery` / `status` → tracking; `cancel` → subscription; `human` /
-  `agent` / `escalate` → handoff to a person. Order IDs match in any
+  `escalate` / `real person`, or "agent" with a qualifier (`a real
+  agent`, `an agent`, `live agent`) → handoff to a person. "Agent"
+  on its own (`Is this agent any good?`) is not a handoff. Order IDs match in any
   case (`ORD-1042`, `ord-1042`, `ord 1042`) or as a bare known number
   (`1042`, `#1042`). A message with no trigger word and no known order
   is refused ("I do not have workspace data on that…"). Works:
@@ -48,25 +53,23 @@ before any mutating action.
 
 ## 🌍 Polyglot — seven languages, each genuinely used
 
-Every language is at least **+30% bigger** than the same language in
-Vantage, and every module works on the real demo data (the same
-30-turn sample, the same knowledge articles, the same playbooks) —
-no dead files. (GitHub's language sidebar names only the top six
+Every module works on the real demo data (the same 30-turn sample,
+the same knowledge articles, the same playbooks) — no dead files. (GitHub's language sidebar names only the top six
 languages and groups the rest under "Other" — Zig and SQL live
 there; the full breakdown is this table.)
 
-| Language | What it does | Bytes (target) | Tests |
+| Language | What it does | Bytes | Tests |
 | --- | --- | --- | --- |
-| 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,612 (≥ 68,500) | 79 |
-| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 (≥ 47,900) | 38 |
-| 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 69,441 incl. tests (≥ 40,600) | 54 |
-| ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers (≥ 19,500) | 36 |
-| 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 30,939 (≥ 13,900) | load + views |
-| 🔩 C `c/` | Native guardrail/policy evaluator — ALLOW / NEEDS_APPROVAL / REFUSE | 50,783 (≥ 8,000) | 63 |
-| ⚡ Zig `zig/` | `vexia-trace` — trace inspector that flags ungrounded turns and handoffs | 34,822 (≥ 6,000) | 15 |
+| 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,610 | 79 |
+| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 | 38 |
+| 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 75,826 incl. tests | 58 |
+| ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers | 36 |
+| 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 31,576 | load + views (CI) |
+| 🔩 C `c/` | Native guardrail/policy evaluator — ALLOW / NEEDS_APPROVAL / REFUSE | 50,783 | 63 |
+| ⚡ Zig `zig/` | `vexia-trace` — trace inspector that flags ungrounded turns and handoffs | 38,348 | 15 + CLI smoke runs |
 
 Ranking scores agree across Rust, Go, and C++ (e.g. "refund policy"
-→ KB-1, 7.67), and the SQL `analytics_summary` view reproduces the
+→ KB-1, 7.67), and the SQL `vexia.analytics_summary` view reproduces the
 web app's numbers exactly (30 turns, 0.8000 / 0.9000 / 0.2000 /
 0.9000, median 1,200 ms).
 
@@ -86,10 +89,14 @@ web app's numbers exactly (30 turns, 0.8000 / 0.9000 / 0.2000 /
   threshold pauses the conversation until a human approves, edits
   (partial refunds allowed), or rejects it — and resumes from the
   exact spot. Checkpoints persist across reloads.
-- 📝 **Procedures in plain language** — Playbooks are written,
-  versioned, and dry-run in a simulator that shows the exact trace
-  before anything goes live. CX teams own the logic; engineers own
-  the guardrails.
+- 📝 **Procedures in plain language (documentation + simulation
+  only)** — Playbooks can be written, versioned, and dry-run. **They
+  do not drive the agent:** the scripted engine never reads them, so
+  editing a playbook changes no answer. The dry-run maps each step's
+  wording to a tool by keyword and shows the scripted engine's own
+  answer for the sample message. Playbook edits live in memory and
+  are lost on reload. Making the engine follow playbooks is future
+  work.
 - 🎙️ **Voice in, voice out** — speech input with a visible listening
   state and a graceful fallback, and every reply can be read aloud.
 - 🪄 **Generative UI** — the agent renders cards, tables, and action
@@ -123,38 +130,36 @@ Every number is computed from the same 30-turn demo sample
 The 3 ungrounded turns are honest refusals — the agent refused rather
 than hallucinated. A refusal is a success, not a failure.
 
-**Quality:** 218 / 218 unit tests (98.74% statement coverage, measured
-over `src/agent` + `src/data` only — UI components and pages are
-outside the coverage scope) ·
-38 / 38 Playwright E2E scenarios · Lighthouse 96–100 across all
-categories · 0 axe violations in a real browser · 7 languages, each
-≥30% bigger than the same language in Vantage.
+**Quality:** 264 / 264 unit tests (98.91% statement coverage,
+measured over `src/agent` + `src/data` only — UI components and pages
+are outside the coverage scope) ·
+40 / 40 Playwright E2E scenarios · Lighthouse 100 (latest run) across all
+categories (`docs/LIGHTHOUSE.md`) · 0 axe violations in a real
+browser · 7 languages besides TypeScript, each tested. The CI
+workflow (`.github/workflows/ci.yml`) is configured to run all of
+these checks on every branch and pull request.
 
 Full story with discovery, architecture, and lessons:
 [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md) 📖
 
 ---
 
-## 💡 Why this project
-
-A 3 December 2026 extraction of uiuxjobsboard.com (571 active jobs)
-found employers asking, in 9 postings opened in detail, for: end-to-end
-ownership in **9/9**, AI in **8/9** (AI now appears in job titles
-themselves — AI Product Designer, Agentic UX Designer, Conversational
-AI), design systems in **6/9**, prototyping in **7/9**, and measurable
-outcomes in **6/9**. The newest specific demands are voice /
-conversational AI and generative UI. Flutter appears in **0** jobs on
-the board. This project is the direct answer: an AI-native agentic
-product, end to end, presented as a case study with measured outcomes.
-
 ## 🧼 Clean-room rule
 
 This codebase is written from scratch by Ali Berrehail. Reference
 products were studied for **architecture only** (see
 `docs/RESEARCH.md`): no code was cloned, forked, or copied from any
-existing project, and there are no third-party copyright lines or
-GPL/AGPL code in this repository. Licence: MIT, Copyright (c) 2026
-Ali Berrehail.
+existing project, and there is no GPL/AGPL code in this repository.
+The code is MIT-licensed, Copyright (c) 2026 Ali Berrehail.
+
+**One third-party asset ships in the repo:** the Press Start 2P font
+(`public/fonts/PressStart2P-Regular.ttf`, unmodified), Copyright 2012
+The Press Start 2P Project Authors, with Reserved Font Name "Press
+Start 2P", licensed under the SIL Open Font License 1.1 — **not** MIT.
+Its notice and the full OFL text are in `public/fonts/OFL.txt`; keep
+that file next to the font when you redistribute it. npm, Cargo, and
+the other toolchain dependencies are downloaded at install time under
+their own licences and are not part of the repository.
 
 ## 🎨 Brand rule
 
@@ -212,8 +217,8 @@ Key architectural ideas (borrowed as **ideas**, not code — see
 | 1 | Research, plan, design tokens, scaffold, agent workspace slice | **Done** |
 | 2 | Design-system components, data layer, playbooks, tests, a11y baseline | **Done** (3 Dec 2026 — 75 tests, 98.63% stmt coverage, axe 0 violations) |
 | 3 | Voice input/output, generative UI, supervisor + workers, human approval | **Done** (3 Dec 2026 — 151 tests, 98.93% stmt coverage, axe 0 violations) |
-| 4 | Analytics, conversations, experiments (A/B), settings, guardrails | **Done** (3 Dec 2026 — 214 tests, 98.75% stmt coverage on src/agent, axe 0 violations) |
-| 5 | Polyglot (+30% per language, C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — 214 unit + 38 E2E + 79 Rust + 38 Go + 54 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 96–100, browser axe 0) |
+| 4 | Analytics, conversations, experiments (A/B), settings, guardrails | **Done** (3 Dec 2026 — 214 tests at the time, 98.75% stmt coverage on src/agent, axe 0 violations) |
+| 5 | Polyglot (C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — current tree: 264 unit + 40 E2E + 79 Rust + 38 Go + 58 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 100 (latest run), browser axe 0) |
 
 Full detail, verification steps, and done-criteria per phase:
 `docs/PLAN.md`.
@@ -224,7 +229,13 @@ Full detail, verification steps, and done-criteria per phase:
   the browser Web Speech API, with a visible "Listening…" state and
   a graceful fallback when the browser has no speech support. Every
   agent reply has a Listen button that reads it aloud, with a Stop
-  control. No audio is recorded or sent anywhere.
+  control. Vexia's own code never stores audio or sends it to any
+  Vexia server, but speech recognition is done by the browser's
+  engine, and some browsers (for example Chrome) send the audio to
+  the vendor's cloud service to transcribe it. Whether audio leaves
+  the device therefore depends on the browser. Real-microphone input
+  and real speech output have not been verified headless; the tests
+  cover the fallback, error, and control paths.
 - **Model engine** (Phase 3): the app talks to a `ModelEngine`, never
   to a concrete model. The default is the local demo engine — a
   scripted keyword matcher, deterministic, offline, no keys (see
@@ -264,7 +275,7 @@ are for the polyglot modules.
   downloads `serde` / `serde_json` from crates.io)
 - Python 3 (tested with 3.12) plus `pip install pytest` (for `scripts/`)
 - GCC / G++ + make, any recent version, C11 / C++17 (for `c/` and `cpp/`)
-- Zig ≥ 0.15 (tested with 0.15.2 and 0.17.1, for `zig/`)
+- Zig ≥ 0.15 for `zig/`. The library tests and the `vexia-trace` CLI are verified on 0.15.2; `main.zig` also carries a Zig 0.17 entry point (`std.process.Init`) that is selected at compile time but has not been re-verified on 0.17 since this change. `zig build test` builds the CLI and runs it on both example traces, so a CLI that does not compile fails the check.
 - PostgreSQL 16, optional (only for `db/schema.sql`)
 
 **Web app** — every command runs from the repo root:
@@ -291,19 +302,27 @@ Chrome instead, set `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome`.
 ```
 (cd cli && cargo test)        # Rust CLI (79 tests)
 (cd server && go test ./...)  # Go API (38 tests)
-pytest scripts/               # Python seed + eval (54 tests)
+pytest scripts/               # Python seed + eval (58 tests)
 make -C cpp test              # C++ ranking (36 checks)
 make -C c test                # C guardrails (63 checks)
-(cd zig && zig build test)    # Zig trace inspector (15 tests)
+(cd zig && zig build test)    # Zig trace inspector (15 tests + CLI build and smoke runs)
 ```
 
-**SQL** — needs a running PostgreSQL 16 and a `vexia` database
-(`createdb vexia` first):
+**SQL** — needs a running PostgreSQL 16 and a dedicated, throwaway
+`vexia` database (`createdb vexia` first):
 
 ```
-psql -d vexia -f db/schema.sql
+psql -v ON_ERROR_STOP=1 -d vexia -f db/schema.sql
+psql -d vexia -c 'SELECT * FROM vexia.analytics_summary;'
 ```
 
+⚠️ The script **drops tables** (`DROP TABLE … CASCADE`) before it
+recreates them. Everything lives in its own `vexia` schema, so tables
+with the same generic names in other schemas (`public.orders`, …) are
+left alone — but never point it at a database whose `vexia` schema
+holds real data.
+
+<!-- skill-package:start -->
 ## 🧩 Agent skill package
 
 The skill lives in `skill/`: `SKILL.md` (instructions + frontmatter),
@@ -320,6 +339,7 @@ python3 skill/build-package.py   # writes vexia-skill.zip (git-ignored)
 
 Inside the zip: `SKILL.md`, `scripts/`, and `references/` at the
 root, plus a snapshot of this repo's source under `assets/vexia/`.
+<!-- skill-package:end -->
 
 ## 👤 Author
 
@@ -327,4 +347,5 @@ Ali Berrehail — https://github.com/ali-berrehali
 
 ## 📄 Licence
 
-MIT — see `LICENSE`.
+Code: MIT — see `LICENSE`. The bundled Press Start 2P font is under
+the SIL Open Font License 1.1 — see `public/fonts/OFL.txt`.

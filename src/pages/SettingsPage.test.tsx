@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import SettingsPage from './SettingsPage'
-import { DEFAULT_SETTINGS, loadSettings } from '../agent/settings'
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../agent/settings'
 import { ToastProvider } from '../components/ui/Toast'
 
 function renderPage() {
@@ -78,5 +78,28 @@ describe('SettingsPage', () => {
     expect(screen.getByLabelText('Workspace name')).toHaveValue('Vexia demo workspace')
     expect(loadSettings().workspaceName).toBe('Vexia demo workspace')
     expect(screen.getByRole('status')).toHaveTextContent('Settings reset to the defaults.')
+  })
+
+  it('says the chat uses the local engine when remote is saved without an API key', () => {
+    saveSettings({ ...DEFAULT_SETTINGS, modelProvider: 'remote' })
+    renderPage()
+    expect(screen.getByText('local demo engine')).toBeInTheDocument()
+    expect(screen.getByText(/no API key is set in the environment/)).toBeInTheDocument()
+  })
+
+  it('does not claim "Settings saved." when the browser blocks storage', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const realSetItem = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    try {
+      await user.click(screen.getByRole('button', { name: 'Save settings' }))
+      expect(await screen.findByText(/Settings could not be saved/)).toBeInTheDocument()
+      expect(screen.queryByText('Settings saved.')).toBeNull()
+    } finally {
+      Storage.prototype.setItem = realSetItem
+    }
   })
 })

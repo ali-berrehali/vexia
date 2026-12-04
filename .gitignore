@@ -56,3 +56,6 @@ vexia-skill.zip
 
 # Verification logs, written by skill/scripts/verify.sh
 verify-logs/
+
+# Lighthouse reports, written by scripts/lighthouse.mjs
+lighthouse-results/

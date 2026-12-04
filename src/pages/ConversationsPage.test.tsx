@@ -68,7 +68,7 @@ describe('ConversationsPage', () => {
     const draft = screen.getByRole('article', { name: 'Suggested handoff reply' })
     await user.click(within(draft).getByRole('button', { name: 'Accept' }))
     const replyBox = screen.getByLabelText('Your reply as the human agent')
-    expect(replyBox).toHaveValue('Of course — I am handing this conversation to a human agent now, with the full history attached so you do not have to repeat anything.')
+    expect(replyBox).toHaveValue('Of course — I am handing this conversation to a human agent now.')
     await user.click(screen.getByRole('button', { name: 'Send reply' }))
     expect(screen.getByText('You (human agent)')).toBeInTheDocument()
     // The co-pilot's accepted note is also role="status", so check all of them.

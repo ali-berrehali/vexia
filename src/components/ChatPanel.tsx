@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { newMessageId } from '../agent/ids'
 import { applyExecutedActions, createRefundAction, executeAction, refundNeedsApproval, rejectionMessage } from '../agent/approval'
-import { loadCheckpoint, saveCheckpoint } from '../agent/checkpoints'
+import { clearCheckpoint, loadCheckpoint, saveCheckpoint } from '../agent/checkpoints'
 import { formatAmount } from '../agent/demo'
 import { createModelEngine, type ModelEngine } from '../agent/model'
 import type { ChatMessage, Order, PendingAction } from '../agent/types'
+import { demoStore, resetDemoRecords } from '../data/store'
 import ApprovalCard from './ApprovalCard'
 import OrderCard from './OrderCard'
 import TraceView from './TraceView'
@@ -39,27 +40,25 @@ interface RestoredState {
   executedActions: PendingAction[]
 }
 
-/** Restore a checkpoint: messages, a waiting approval, and the order states the approvals produced. */
+/** Load the saved conversation: messages, a waiting approval, the escalation flag, and executed actions. */
 function restoreFromCheckpoint(): RestoredState | null {
-  const checkpoint = loadCheckpoint()
-  if (!checkpoint) return null
-  const refundedIds = new Set(
-    checkpoint.executedActions
-      .filter((action) => action.kind === 'refund' && action.orderId)
-      .map((action) => action.orderId as string),
-  )
-  const messages = checkpoint.messages.map((message) => {
+  return loadCheckpoint()
+}
+
+/**
+ * Refresh every order card with the order's current record, so a
+ * refund (full or partial) shows on all cards for that order. When an
+ * order id is given, only cards for that order are touched.
+ */
+function syncOrderCards(messages: ChatMessage[], orderId?: string): ChatMessage[] {
+  return messages.map((message) => {
     const turn = message.turn
-    const order = turn?.generative?.order
-    if (turn && order && refundedIds.has(order.id)) {
-      return {
-        ...message,
-        turn: { ...turn, generative: { type: 'order-card' as const, order: { ...order, status: 'refunded' as const } } },
-      }
-    }
-    return message
+    const shown = turn?.generative?.order
+    if (!turn || !shown || (orderId && shown.id !== orderId)) return message
+    const current = demoStore.orders.getOne(shown.id)
+    if (!current) return message
+    return { ...message, turn: { ...turn, generative: { type: 'order-card' as const, order: current } } }
   })
-  return { ...checkpoint, messages }
 }
 
 /**
@@ -82,6 +81,11 @@ export default function ChatPanel() {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(initial?.pendingAction ?? null)
   const [executedActions, setExecutedActions] = useState<PendingAction[]>(initial?.executedActions ?? [])
   const [modelError, setModelError] = useState<string | null>(null)
+  // True while a turn is in flight (a remote model can take a while):
+  // input, suggestions, and Send stay disabled until it answers.
+  const [waiting, setWaiting] = useState(false)
+  // False when the last checkpoint write failed (storage full or blocked).
+  const [savedOk, setSavedOk] = useState(true)
   // The engine is created once, lazily, from the environment config.
   const [engine] = useState<ModelEngine>(() => createModelEngine())
 
@@ -105,29 +109,55 @@ export default function ChatPanel() {
     if (!restoredRef.current && initial) {
       restoredRef.current = true
       applyExecutedActions(initial.executedActions)
+      setMessages((previous) => syncOrderCards(previous))
     }
   }, [initial])
 
   // Persist the checkpoint on every change — reload resumes exactly here.
+  // The write goes to an external system (localStorage); its result is
+  // mirrored into state so a failed write is shown, and React skips the
+  // re-render when the result is unchanged.
   useEffect(() => {
-    saveCheckpoint({ version: 1, messages, pendingAction, escalated, executedActions })
+    // oxlint-disable-next-line react/set-state-in-effect
+    setSavedOk(saveCheckpoint({ version: 1, messages, pendingAction, escalated, executedActions }))
   }, [messages, pendingAction, escalated, executedActions])
 
   const paused = pendingAction !== null
+  const inputLocked = escalated || paused || waiting
+
+  /**
+   * Start over: forget the saved conversation, reset the demo order
+   * and customer records, and clear a handoff, a waiting approval,
+   * and any error. This is the way back after a handoff.
+   */
+  function beginFreshConversation() {
+    clearCheckpoint()
+    resetDemoRecords()
+    stopSpeaking()
+    setMessages(SEED_MESSAGES)
+    setPendingAction(null)
+    setExecutedActions([])
+    setEscalated(false)
+    setModelError(null)
+    setInput('')
+  }
 
   async function send(text: string) {
     const trimmed = text.trim()
-    if (!trimmed || escalated || paused) return
+    if (!trimmed || inputLocked) return
     const userMessage: ChatMessage = { id: newMessageId('u'), role: 'user', text: trimmed }
     setMessages((previous) => [...previous, userMessage])
     setInput('')
     setModelError(null)
+    setWaiting(true)
     let turn
     try {
       turn = await engine.generate(trimmed)
     } catch (error) {
       setModelError(error instanceof Error ? error.message : 'The model engine failed. The demo engine was not used.')
       return
+    } finally {
+      setWaiting(false)
     }
     const agentMessage: ChatMessage = {
       id: newMessageId('a'),
@@ -161,7 +191,7 @@ export default function ChatPanel() {
 
   /** The Refund button on an order card: prepare the action, pause the conversation. */
   function requestRefund(order: Order) {
-    if (paused || escalated) return
+    if (inputLocked) return
     // Auto-approval (Phase 4 settings): refunds within the workspace
     // limit are issued at once instead of waiting for a human.
     if (!refundNeedsApproval(order)) {
@@ -178,21 +208,9 @@ export default function ChatPanel() {
     setMessages((previous) => [...previous, note])
   }
 
-  /** Show a refunded order as refunded in every order card that shows it. */
+  /** Show the refunded order's current record in every order card that shows it. */
   function markOrderRefunded(orderId: string) {
-    setMessages((previous) =>
-      previous.map((message) => {
-        const turn = message.turn
-        const order = turn?.generative?.order
-        if (turn && order && order.id === orderId) {
-          return {
-            ...message,
-            turn: { ...turn, generative: { type: 'order-card' as const, order: { ...order, status: 'refunded' as const } } },
-          }
-        }
-        return message
-      }),
-    )
+    setMessages((previous) => syncOrderCards(previous, orderId))
   }
 
   /**
@@ -262,7 +280,7 @@ export default function ChatPanel() {
                 <OrderCard
                   order={message.turn.generative.order}
                   onRefund={requestRefund}
-                  refundDisabled={paused || escalated}
+                  refundDisabled={inputLocked}
                 />
               </div>
             )}
@@ -293,6 +311,18 @@ export default function ChatPanel() {
         </p>
       )}
 
+      {waiting && (
+        <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm font-semibold text-text-soft">
+          The agent is answering…
+        </p>
+      )}
+
+      {!savedOk && (
+        <p role="status" className="rounded-md bg-amber/15 px-3 py-2 text-sm font-semibold text-amber-800">
+          This browser is not saving the conversation (storage is full or blocked), so it will be lost on reload.
+        </p>
+      )}
+
       {modelError && (
         <p role="alert" className="rounded-md bg-rose/15 px-3 py-2 text-sm font-semibold text-rose">
           {modelError}
@@ -306,7 +336,7 @@ export default function ChatPanel() {
             variant="secondary"
             size="sm"
             onClick={() => void send(suggestion)}
-            disabled={escalated || paused}
+            disabled={inputLocked}
           >
             {suggestion}
           </Button>
@@ -333,13 +363,13 @@ export default function ChatPanel() {
                   ? 'Paused — decide on the action above first.'
                   : 'Ask about an order, a refund, a subscription…'
             }
-            disabled={escalated || paused}
+            disabled={inputLocked}
           />
         </div>
         <Button
           type="button"
           variant="secondary"
-          disabled={!recognitionSupported || escalated || paused}
+          disabled={!recognitionSupported || inputLocked}
           title={
             recognitionSupported
               ? listening
@@ -353,16 +383,23 @@ export default function ChatPanel() {
         >
           {listening ? 'Listening…' : 'Voice'}
         </Button>
-        <Button type="submit" disabled={escalated || paused || input.trim() === ''}>
+        <Button type="submit" disabled={inputLocked || input.trim() === ''}>
           Send
         </Button>
       </form>
 
       {escalated && (
         <p role="status" className="rounded-md bg-violet/15 px-3 py-2 text-sm font-semibold text-violet-700">
-          This conversation was handed off to a human agent with the full trace attached.
+          This conversation was marked for a human handoff. In this demo the handoff is simulated: nothing is sent to a
+          real support queue. Start a new conversation to continue chatting with the demo agent.
         </p>
       )}
+
+      <div>
+        <Button type="button" variant="ghost" size="sm" onClick={beginFreshConversation}>
+          New conversation
+        </Button>
+      </div>
     </section>
   )
 }

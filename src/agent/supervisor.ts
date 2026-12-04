@@ -38,32 +38,51 @@ const INTENT_TRIGGERS: Array<{ words: string[]; intent: WorkerName }> = [
   { words: ['refund', 'money back', 'reimburse'], intent: 'refund' },
   { words: ['order', 'track', 'where is', 'package', 'parcel', 'shipping', 'delivery', 'status'], intent: 'tracking' },
   { words: ['cancel'], intent: 'subscription' },
-  { words: ['human', 'agent', 'escalate'], intent: 'escalation' },
 ]
+
+/**
+ * A handoff has to be asked for outright: "human", "escalate", "real
+ * person", or "agent" next to a qualifier ("a real agent", "an agent",
+ * "live agent"). The bare word "agent" ("Is this agent any good?")
+ * does not hand the conversation over.
+ */
+const HANDOFF_PATTERN = /\b(?:humans?|escalate|real person|(?:a|an|another|real|live|support) agent)\b/i
 
 export function classifyIntent(text: string): WorkerName {
   const lower = text.toLowerCase()
   for (const { words, intent } of INTENT_TRIGGERS) {
     if (words.some((w) => lower.includes(w))) return intent
   }
-  if (matchOrderId(text)) return 'tracking'
+  if (HANDOFF_PATTERN.test(text)) return 'escalation'
+  if (matchOrderId(text).order) return 'tracking'
   return 'fallback'
 }
 
 /**
  * Find the order a message is about, if any. `ORD-1042`, `ord 1042`
- * and `ord1042` all match regardless of case. A bare number (`1042`,
- * `#1042`) also matches — but only when that number belongs to a real
- * demo order, so a random year or price never turns into an order.
+ * and `ord1042` all match regardless of case; the full number is
+ * read, so `ORD-10421` means order 10421 (unknown) and never folds
+ * onto `ORD-1042`. `ord` has to start a word, so "password 1234"
+ * is not an order id. A bare number (`1042`, `#1042`) also matches —
+ * but only when that number belongs to a real demo order, so a random
+ * year or price never turns into an order. An unknown prefixed id does
+ * not stop the search: the rest of the message is still scanned, and
+ * the first unknown prefixed id is reported so the worker can say it
+ * was not found instead of guessing.
  */
-function matchOrderId(text: string): Order | undefined {
-  const prefixed = text.match(/ord-?\s?(\d{4})/i)
-  if (prefixed) return demoStore.orders.getOne(`ORD-${prefixed[1]}`)
-  for (const found of text.matchAll(/(?:^|[^\d-])#?(\d{4})(?!\d)/g)) {
-    const order = demoStore.orders.getOne(`ORD-${found[1]}`)
-    if (order) return order
+export function matchOrderId(text: string): { order?: Order; unknownId?: string } {
+  let unknownId: string | undefined
+  for (const hit of text.matchAll(/\bord-?\s?(\d+)/gi)) {
+    const id = `ORD-${hit[1]}`
+    const order = demoStore.orders.getOne(id)
+    if (order) return { order }
+    unknownId ??= id
   }
-  return undefined
+  for (const hit of text.matchAll(/(?:^|[^\d-])#?(\d{4})(?!\d)/g)) {
+    const order = demoStore.orders.getOne(`ORD-${hit[1]}`)
+    if (order) return { order }
+  }
+  return { unknownId }
 }
 
 function matchCustomer(text: string): Customer | undefined {
@@ -78,10 +97,12 @@ export function routeTurn(prompt: string): AgentTurn {
   const trace: TraceStep[] = [
     { kind: 'intent', label: 'Understand intent', detail: `Classified the message: "${text.slice(0, 80)}"` },
   ]
+  const { order, unknownId } = matchOrderId(text)
   const turn = worker.handle({
     text,
     lower: text.toLowerCase(),
-    order: matchOrderId(text),
+    order,
+    unknownOrderId: unknownId,
     customer: matchCustomer(text),
     trace,
   })

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { resolveModelConfig } from '../agent/model'
+import { createModelEngine, resolveModelConfig } from '../agent/model'
 import {
   DEFAULT_SETTINGS,
   loadSettings,
@@ -29,6 +29,9 @@ export default function SettingsPage() {
   const [refundLimitDollars, setRefundLimitDollars] = useState(() => String(loadSettings().refundApprovalLimitCents / 100))
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
   const effective = resolveModelConfig()
+  // The engine the chat will actually use: remote only when a remote
+  // provider AND an environment key are both set (see createModelEngine).
+  const engineInUse = createModelEngine(effective).name === 'remote' ? 'remote' : 'local'
   const cancelId = useId()
   const escalateId = useId()
 
@@ -53,7 +56,10 @@ export default function SettingsPage() {
       pushToast('Check the highlighted settings and try again.', 'error')
       return
     }
-    saveSettings(candidate)
+    if (!saveSettings(candidate)) {
+      pushToast('Settings could not be saved: this browser blocked storage (private mode or full). Nothing was changed.', 'error')
+      return
+    }
     setForm(candidate)
     pushToast('Settings saved.', 'success')
   }
@@ -110,7 +116,15 @@ export default function SettingsPage() {
             onChange={(event) => setField('modelName', event.target.value)}
           />
           <p className="rounded-md border border-line bg-muted/60 px-3 py-2 text-sm text-text-soft">
-            Effective configuration: provider <strong>{effective.provider}</strong>, base URL{' '}
+            Engine in use: <strong>{engineInUse === 'remote' ? 'remote model' : 'local demo engine'}</strong>.
+            {effective.provider === 'remote' && engineInUse === 'local' && (
+              <>
+                {' '}
+                The saved provider is remote, but no API key is set in the environment
+                (VITE_VEXIA_MODEL_API_KEY), so the chat uses the local demo engine.
+              </>
+            )}{' '}
+            Saved configuration: provider <strong>{effective.provider}</strong>, base URL{' '}
             <strong>{effective.baseUrl}</strong>, model <strong>{effective.model}</strong>, API key{' '}
             <strong>{effective.apiKey ? 'set (from the environment)' : 'not set'}</strong>.
           </p>

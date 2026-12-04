@@ -6,7 +6,6 @@ import Input from '../ui/Input'
 import Select from '../ui/Select'
 import Badge from '../ui/Badge'
 import Card from '../ui/Card'
-import Progress from '../ui/Progress'
 import Table from '../ui/Table'
 import Modal from '../ui/Modal'
 import Tabs from '../ui/Tabs'
@@ -74,7 +73,7 @@ describe('Select', () => {
   })
 })
 
-describe('Badge, Card, Progress', () => {
+describe('Badge, Card', () => {
   it('renders badge text', () => {
     render(<Badge tone="success">Live</Badge>)
     expect(screen.getByText('Live')).toBeInTheDocument()
@@ -88,13 +87,6 @@ describe('Badge, Card, Progress', () => {
     )
     expect(screen.getByText('Conversations today')).toBeInTheDocument()
     expect(screen.getByText('128')).toBeInTheDocument()
-  })
-
-  it('exposes progressbar semantics with the numeric value', () => {
-    render(<Progress value={86} label="Resolved by the agent" />)
-    const bar = screen.getByRole('progressbar', { name: 'Resolved by the agent' })
-    expect(bar).toHaveAttribute('aria-valuenow', '86')
-    expect(screen.getByText('86%')).toBeInTheDocument()
   })
 })
 

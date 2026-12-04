@@ -48,13 +48,20 @@ allow CORS from the app's origin.
 }
 ```
 
-Validation (`parseRemoteTurn`): `answer` and `explanation` have to be
-strings, `grounded` and `escalated` have to be booleans, and
-`citations`, `trace`, and `tools` have to be arrays. Anything else
-shows up in the chat as an error. The app never quietly falls back
-to the demo engine.
+Validation (`parseRemoteTurn` in `src/agent/validate.ts`): `answer`
+and `explanation` have to be strings, `grounded` and `escalated` have
+to be booleans, and `citations`, `trace`, and `tools` have to be
+arrays **whose every element has the shape and enum values listed
+below** (strings where strings belong, a known `kind` / `tool`,
+string-valued `args`). One bad element rejects the whole reply. A
+rejected reply shows up in the chat as an error; it is never rendered,
+and the app never quietly falls back to the demo engine.
 
-Field values the UI uses:
+The request is aborted after **20 seconds** (including reading the
+body); the chat shows a timeout error, and while a turn is in flight
+the input and Send are disabled.
+
+Field values the UI uses (and validation enforces):
 
 - `citations[].kind`: `article` | `order` | `customer` | `policy`
 - `trace[].kind`: `intent` | `supervisor` | `retrieve` | `tool` |
@@ -69,6 +76,10 @@ Field values the UI uses:
   `generative`, `requiresApproval`, or `pendingAction` fields are
   dropped. So remote turns show **no order card and no approval
   gate**. Supporting those means extending `parseRemoteTurn` in
-  `src/agent/model.ts`.
+  `src/agent/validate.ts`.
+- The base URL can come from the Settings page (stored in this
+  browser) when `VITE_VEXIA_MODEL_BASE_URL` is not set. If an API key
+  is set in the environment, whatever URL is typed there receives the
+  Bearer <redacted> — set the base URL in `.env` to pin it.
 - A non-2xx status, a network error, or an invalid body appears in
   the chat as an error message.

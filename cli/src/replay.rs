@@ -2,7 +2,7 @@
 //!
 //! The conversations page replays a recorded transcript with the
 //! same trace view the live workspace showed (`src/data/history.ts`
-//! + `TraceView`). This module is the terminal twin: `vexia-cli
+//! and `TraceView`). This module is the terminal twin: `vexia-cli
 //! replay CONV-301` prints the conversation — customer messages,
 //! agent answers, and every trace step, tool call, citation, and
 //! approval decision — in reading order, with the flags a human

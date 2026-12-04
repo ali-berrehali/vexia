@@ -68,7 +68,7 @@ renders the chosen name, **VEXIA**, in Phase 2.
 - ChatPanel (done): messages, suggestions, input, escalation state.
 - TraceView (done): reasoning trace, tools used, sources, "Why this
   answer", grounded/escalated flags.
-- Phase 2: Button, Input, Badge, Table, Modal, Toast, Tabs, Progress,
+- Phase 2: Button, Input, Badge, Table, Modal, Toast, Tabs, Progress (dropped later — no page rendered it),
   Card — each keyboard-accessible with documented usage.
 
 ## Non-negotiable accessibility rules

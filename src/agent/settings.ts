@@ -126,14 +126,20 @@ export function loadSettings(): WorkspaceSettings {
   return settings
 }
 
-/** Persist settings that have already passed `validateSettings`. */
-export function saveSettings(settings: WorkspaceSettings): void {
+/**
+ * Persist settings that have already passed `validateSettings`.
+ * Reports whether the write actually landed, so the caller never
+ * claims a save that did not happen (private mode, quota).
+ */
+export function saveSettings(settings: WorkspaceSettings): boolean {
   try {
-    if (typeof localStorage === 'undefined') return
+    if (typeof localStorage === 'undefined') return false
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+    return true
   } catch {
     // Storage can be unavailable (private mode, quota) — the workspace
     // keeps running on the in-memory defaults.
+    return false
   }
 }
 

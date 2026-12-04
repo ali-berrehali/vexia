@@ -17,9 +17,11 @@ export default function AgentPage() {
         <Wordmark name="VEXIA" size="lg" />
         <h1 className="pt-3 text-2xl font-bold">Agent workspace</h1>
         <p className="max-w-2xl text-sm text-text-soft">
-          A conversational agent that looks up records, uses tools, explains
-          every answer, and hands off to a human when it should. Try a
-          suggestion below — every reply shows its reasoning trace.
+          A scripted demo agent — it routes by keyword over demo data
+          rather than using a language model — that looks up records,
+          uses tools, explains every answer, and hands off to a human.
+          Try a suggestion below — every reply shows its reasoning
+          trace.
         </p>
       </header>
 

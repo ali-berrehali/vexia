@@ -2,6 +2,8 @@
 name = "vexia-cli"
 version = "0.1.0"
 edition = "2021"
+# analytics.rs relies on Option::is_none_or, which landed in Rust 1.82.
+rust-version = "1.82"
 description = "Vexia agent CLI: analytics reports over the 30-turn demo sample, conversation trace replay, and knowledge-article ranking"
 license = "MIT"
 

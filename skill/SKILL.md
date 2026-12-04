@@ -1,6 +1,16 @@
 ---
 name: vexia-workspace
-description: Set up, run, and verify Vexia, an MIT-licensed demo of a customer-support agent workspace (React + TypeScript web app plus Go, Rust, Python, C++, C, Zig, and SQL modules). Use it when a developer wants Vexia running locally, wants its dev server up, or wants the full check suite run (Vitest unit tests, Playwright E2E, and the Go/Rust/Python/C++/C/Zig checks) with a PASS/FAIL/SKIP table. Say this up front: the built-in agent is a scripted keyword matcher over a small demo dataset, not an LLM. It reacts only to set phrasings (trigger words like "refund", "order", "track", "cancel", and order IDs like ORD-1042) and refuses the rest. A real model needs a POST /turn backend the buyer builds and hosts; none is included.
+description: >-
+  Set up, run, and verify Vexia, an MIT-licensed demo of a customer-support
+  agent workspace (React + TypeScript web app plus Go, Rust, Python, C++, C,
+  Zig, and SQL modules). Use it when a developer wants Vexia running locally,
+  wants its dev server up, or wants the full check suite run (Vitest unit
+  tests, Playwright E2E, and the Go/Rust/Python/C++/C/Zig checks) with a
+  PASS/FAIL/SKIP table. Say this up front: the built-in agent is a scripted
+  keyword matcher over a small demo dataset, not an LLM. It reacts only to
+  set phrasings (trigger words like "refund", "order", "track", "cancel", and
+  order IDs like ORD-1042) and refuses the rest. A real model needs a POST
+  /turn backend the buyer builds and hosts; none is included.
 ---
 
 # Vexia workspace
@@ -44,8 +54,8 @@ Vexia as an AI or LLM agent that understands free text.
 | --- | --- |
 | `SKILL.md` | These instructions |
 | `assets/vexia/` | A full copy of the Vexia source (MIT licence in `assets/vexia/LICENSE`). Build outputs and `node_modules` are left out. |
-| `scripts/check-prereqs.sh` | Lists which toolchains are installed, with versions. Local only, no network, changes nothing. |
-| `scripts/verify.sh` | Runs Vexia's checks inside a Vexia directory and prints a PASS/FAIL/SKIP table. It installs nothing; a component whose toolchain is missing is reported as SKIP. |
+| `scripts/check-prereqs.sh` | Lists which toolchains are installed and compares each with its minimum version. Exits 1 when Node.js or npm is missing or too old. Local only, no network, changes nothing. |
+| `scripts/verify.sh` | Runs Vexia's checks inside a Vexia directory and prints a PASS/FAIL/SKIP table with expected vs. actual test counts. It installs nothing; a component whose toolchain is missing is reported as SKIP, and any SKIP makes it exit 3 (not 0). |
 | `references/engine-limits.md` | Exactly which messages the scripted engine understands |
 | `references/turn-contract.md` | The `POST /turn` request/response contract for a real-model backend |
 
@@ -61,8 +71,12 @@ cp -R assets/vexia ./vexia
 cd vexia
 ```
 
-If the user already has a Vexia checkout (for example from
-https://github.com/ali-berrehali/vexia), use that instead.
+Prefer this bundled copy: it is the exact source these instructions
+and expected counts were verified against. A Vexia checkout from
+GitHub may be at a different (older) commit — the repository's
+default branch can lag behind this package — so only use a checkout
+if the user confirms it is at the same version, and expect
+`verify.sh` to flag count differences otherwise.
 
 ### 2. Check the toolchains
 
@@ -70,17 +84,18 @@ https://github.com/ali-berrehali/vexia), use that instead.
 bash <skill-dir>/scripts/check-prereqs.sh
 ```
 
-Only Node.js is needed for the web app. The versions:
+Only Node.js and npm are needed for the web app; the script exits 1
+when either is missing or older than the minimum. The versions:
 
 | Tool | Version | For |
 | --- | --- | --- |
-| Node.js | 24 (the CI version), npm 10+ | the web app (required) |
+| Node.js | ≥ 22.12 (24 recommended, the CI version), npm ≥ 10 | the web app (required) |
 | Go | ≥ 1.22 | `server/` |
-| Rust / Cargo | stable | `cli/` |
-| Python 3 + pytest | tested with 3.12 | `scripts/` |
+| Rust / Cargo | ≥ 1.82 | `cli/` |
+| Python 3 + pytest | ≥ 3.10, tested with 3.12 | `scripts/` |
 | gcc, g++, make | recent (C11 / C++17) | `c/`, `cpp/` |
-| Zig | ≥ 0.15 (tested with 0.15.2 and 0.17.1) | `zig/` |
-| PostgreSQL | 16 (optional) | `db/schema.sql` |
+| Zig | ≥ 0.15 (library tests and CLI verified on 0.15.2; the 0.17 entry point is not yet re-verified) | `zig/` |
+| PostgreSQL | 16 (optional) | `db/schema.sql` — **drops tables**, see below |
 
 ### 3. Install (network — ask the user first)
 
@@ -103,7 +118,16 @@ npm run dev       # dev server (Ctrl+C to stop)
 ```
 
 Or `npm run build`, then `npm run preview`. Suggest the user try the
-phrasings in `references/engine-limits.md`.
+phrasings in `references/engine-limits.md`. After a handoff ("Talk to
+a human") the chat input stays disabled, across reloads, until the
+user clicks **New conversation**.
+
+**SQL (optional, ask first):** `db/schema.sql` runs `DROP TABLE …
+CASCADE` before recreating its tables. Everything lives in its own
+`vexia` PostgreSQL schema, so same-named tables in other schemas are
+untouched, but only load it into a dedicated, throwaway database
+(`createdb vexia`, then `psql -v ON_ERROR_STOP=1 -d vexia -f
+db/schema.sql`), never into one whose `vexia` schema holds real data.
 
 ### 5. Verify
 
@@ -115,11 +139,20 @@ bash <skill-dir>/scripts/verify.sh ./vexia
 
 It runs, in this order: `npm run build`, `npm run lint`, `npm test`,
 `npm run test:coverage`, `npx playwright test`,
-`(cd server && go test ./...)`, `(cd cli && cargo test)`,
+`(cd server && go test -v ./...)`, `(cd cli && cargo test)`,
 `pytest scripts/`, `make -C cpp test`, `make -C c test`,
-`(cd zig && zig build test)`. It exits non-zero when any check fails.
-Expected counts on a clean tree: 218 unit tests, 38 E2E, 38 Go,
-79 Rust, 54 Python, 36 C++ checks, 63 C checks, 15 Zig tests.
+`(cd zig && zig build test --summary all)` (which also builds the
+`vexia-trace` CLI and runs it on both example traces). Each command
+runs directly, without a shell string. Expected counts on a clean
+tree: 264 unit tests, 40 E2E, 38 Go, 79 Rust, 58 Python,
+36 C++ checks, 63 C checks, 15 Zig tests. A check whose command passes
+but whose count differs is reported as FAIL.
+
+Exit codes: `0` every check ran and matched its count · `1` a check
+failed · `2` usage error · `3` nothing failed but something was
+SKIPPED (a toolchain is missing). Exit 3 means **not fully
+verified**. `--allow-skip` turns exit 3 into 0; use it only when the
+user accepts a partial run, and say which checks were skipped.
 
 Report the table to the user exactly as printed. Never report a SKIP
 as a PASS.
@@ -133,11 +166,42 @@ server side. Then they set `VITE_VEXIA_MODEL_PROVIDER=remote` and
 `VITE_VEXIA_MODEL_BASE_URL` in `.env` (copy `.env.example`; `.env`
 is git-ignored).
 
+## Troubleshooting
+
+- **Chromium will not start on Linux** (`error while loading shared
+  libraries`, `Host system is missing dependencies`): install the
+  system libraries once with `npx playwright install --with-deps
+  chromium` (uses sudo / the system package manager — ask the user
+  first).
+- **Port 4174 is in use.** The E2E suite serves the build on
+  `http://localhost:4174` and **reuses whatever already listens
+  there**, so a stale server makes it test the wrong build. Check
+  with `ss -tlnp | grep 4174` (or `lsof -i :4174`) and stop that
+  process before running `npx playwright test`.
+- **"Found another Vite preview process for this project … Pass
+  --bypass-lock".** Vite 8 refuses a second `vite preview` for the
+  same project. Stop the other preview (the port-4174 check above
+  finds it), then re-run.
+- **`cargo` or `zig` reported MISSING but installed.** They are often
+  installed outside the default PATH (`~/.cargo/bin`, a Zig download
+  folder). Add that folder to PATH for the session, e.g.
+  `export PATH="$HOME/.cargo/bin:$HOME/zig:$PATH"`, then re-run
+  `check-prereqs.sh` and `verify.sh`.
+- **The chat input is disabled after a handoff.** Click **New
+  conversation** under the chat (it clears the saved conversation in
+  `localStorage` key `vexia.chat.checkpoint.v1`).
+- **Lighthouse** (`node scripts/lighthouse.mjs / /analytics`) needs
+  the preview server already running (`npm run build && npm run
+  preview -- --port 4174 --strictPort`); it fails with a clear
+  message otherwise and writes only to the git-ignored
+  `lighthouse-results/`.
+
 ## Safety
 
 - The two scripts read no environment variables (apart from looking
   up tools on `PATH`), collect nothing, and make no network calls of
-  their own. `verify.sh` writes its logs to `verify-logs/` in the
+  their own. `verify.sh` runs fixed commands directly (no `eval`, no
+  `bash -c`). `verify.sh` writes its logs to `verify-logs/` in the
   Vexia directory (not under `test-results/`, because Playwright
   wipes that folder when the E2E run starts). The checks it
   starts build into git-ignored folders there (`dist/`,

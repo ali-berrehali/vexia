@@ -28,16 +28,29 @@ function newActionId(): string {
  */
 export function refundNeedsApproval(order: Order): boolean {
   const settings = loadSettings()
-  return !(settings.refundApprovalLimitCents > 0 && order.amountCents <= settings.refundApprovalLimitCents)
+  const left = remainingRefundCents(order)
+  return !(settings.refundApprovalLimitCents > 0 && left <= settings.refundApprovalLimitCents)
+}
+
+/** How much has already been refunded on an order (sum of its executed refunds). */
+export function refundedCents(order: Order): number {
+  return (order.refunds ?? []).reduce((total, refund) => total + refund.amountCents, 0)
+}
+
+/** How much can still be refunded on an order (0 once it is fully refunded). */
+export function remainingRefundCents(order: Order): number {
+  if (order.status === 'refunded') return 0
+  return Math.max(0, order.amountCents - refundedCents(order))
 }
 
 export function createRefundAction(order: Order, amountCents?: number): PendingAction {
+  const amount = amountCents ?? remainingRefundCents(order)
   return {
     id: newActionId(),
     kind: 'refund',
     orderId: order.id,
-    amountCents: amountCents ?? order.amountCents,
-    summary: `Refund ${formatAmount(amountCents ?? order.amountCents)} for order ${order.id} (${order.item}) to the original payment method.`,
+    amountCents: amount,
+    summary: `Refund ${formatAmount(amount)} for order ${order.id} (${order.item}) to the original payment method.`,
     status: 'pending',
     createdAt: new Date().toISOString(),
   }
@@ -72,17 +85,32 @@ export function executeAction(action: PendingAction): ActionResult {
     if (!order) {
       return { ok: false, message: `Order ${action.orderId} was not found, so nothing was refunded.` }
     }
-    if (order.status === 'refunded') {
+    if (order.refunds?.some((refund) => refund.actionId === action.id)) {
+      return { ok: false, message: `That refund for order ${action.orderId} was already issued, so it was not issued twice.` }
+    }
+    const remaining = remainingRefundCents(order)
+    if (remaining === 0) {
       return {
         ok: false,
         message: `Order ${action.orderId} was already refunded, so no second refund was issued.`,
       }
     }
-    demoStore.orders.update(action.orderId, { status: 'refunded' })
-    const amount = action.amountCents ?? order.amountCents
+    const amount = action.amountCents ?? remaining
+    if (amount > remaining) {
+      return {
+        ok: false,
+        message: `A refund of ${formatAmount(amount)} is more than the ${formatAmount(remaining)} still refundable on order ${action.orderId}, so nothing was refunded.`,
+      }
+    }
+    const refunds = [...(order.refunds ?? []), { actionId: action.id, amountCents: amount }]
+    const doneInFull = amount === remaining
+    demoStore.orders.update(action.orderId, doneInFull ? { refunds, status: 'refunded' } : { refunds })
+    const left = remaining - amount
     return {
       ok: true,
-      message: `Refund approved — ${formatAmount(amount)} for order ${action.orderId} (${order.item}) was issued to the original payment method. It arrives within 3–5 business days.`,
+      message: `Refund approved — ${formatAmount(amount)} for order ${action.orderId} (${order.item}) was issued to the original payment method. It arrives within 3–5 business days.${
+        doneInFull ? '' : ` ${formatAmount(left)} of the order remains refundable.`
+      }`,
     }
   }
 
@@ -91,6 +119,13 @@ export function executeAction(action: PendingAction): ActionResult {
     if (!customer) {
       return { ok: false, message: 'That account was not found, so nothing was cancelled.' }
     }
+    if (customer.subscriptionCancelled) {
+      return {
+        ok: false,
+        message: `${customer.name}'s ${customer.plan} plan was already cancelled, so nothing changed.`,
+      }
+    }
+    demoStore.customers.update(action.customerId, { subscriptionCancelled: true })
     return {
       ok: true,
       message: `Cancellation approved — ${customer.name}'s ${customer.plan} plan stays active until the end of the current billing period, then ends. No partial-period refund is issued.`,
@@ -111,15 +146,14 @@ export function rejectionMessage(action: PendingAction): string {
 /**
  * Re-apply executed actions to the store — used when a checkpoint is
  * restored after a reload, so the workspace matches the conversation
- * history (a refunded order stays refunded).
+ * history: refunds (full or partial) and cancellations come back.
+ * Idempotent: each refund is stored on its order under the action id,
+ * and a cancelled subscription stays cancelled, so running the same
+ * actions twice (say the chat mounts again) changes nothing.
  */
 export function applyExecutedActions(actions: PendingAction[]): void {
   for (const action of actions) {
-    if (action.kind === 'refund' && action.orderId && action.status === 'approved') {
-      const order = demoStore.orders.getOne(action.orderId)
-      if (order && order.status !== 'refunded') {
-        demoStore.orders.update(action.orderId, { status: 'refunded' })
-      }
-    }
+    if (action.status !== 'approved') continue
+    executeAction(action)
   }
 }

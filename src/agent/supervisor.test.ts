@@ -113,3 +113,39 @@ describe('routeTurn — supervisor + workers', () => {
     expect(turn.pendingAction).toBeUndefined()
   })
 })
+
+describe('order ids and handoff triggers (fix round 2)', () => {
+  it('never folds a 5-digit id onto a demo order', () => {
+    const turn = runAgentTurn('Where is order ORD-10421?')
+    expect(turn.generative).toBeUndefined()
+    expect(turn.answer).toContain('I could not find order ORD-10421')
+    expect(turn.answer).not.toContain('Aurora')
+    const refund = runAgentTurn('Refund order ORD-10431')
+    expect(refund.pendingAction).toBeUndefined()
+    expect(refund.answer).toContain('I could not find order ORD-10431')
+    expect(runAgentTurn('ORD-10500').generative).toBeUndefined()
+  })
+
+  it('says an unknown prefixed id was not found', () => {
+    const turn = runAgentTurn('Where is order ORD-2000?')
+    expect(turn.answer).toContain('I could not find order ORD-2000 in this workspace')
+    expect(turn.trace.some((step) => step.detail.includes('ORD-2000 matches no order record'))).toBe(true)
+  })
+
+  it('keeps scanning after an unknown prefixed id', () => {
+    expect(runAgentTurn('Not ORD-2000, I mean order 1042').generative?.order.id).toBe('ORD-1042')
+    expect(runAgentTurn('ORD-9999 or ORD-1043?').generative?.order.id).toBe('ORD-1043')
+  })
+
+  it('does not read "ord" inside another word as an order prefix', () => {
+    expect(runAgentTurn('my password 1234 and order 1042').generative?.order.id).toBe('ORD-1042')
+  })
+
+  it('needs an explicit request before handing off', () => {
+    expect(classifyIntent('Is this agent any good?')).toBe('fallback')
+    expect(classifyIntent('Talk to an agent')).toBe('escalation')
+    expect(classifyIntent('I want a live agent')).toBe('escalation')
+    expect(classifyIntent('Can I speak to a real person?')).toBe('escalation')
+    expect(classifyIntent('Please escalate this')).toBe('escalation')
+  })
+})

@@ -1,4 +1,5 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import ErrorBoundary from './components/ErrorBoundary'
 import Wordmark from './components/Wordmark'
 import { ToastProvider } from './components/ui/Toast'
 import AgentPage from './pages/AgentPage'
@@ -22,6 +23,8 @@ const NAV = [
  * feedback toasts (playbook saved, dry-run finished, …).
  */
 export default function App() {
+  // Keyed by route: moving to another page clears an error the boundary caught.
+  const location = useLocation()
   return (
     <ToastProvider>
       <div className="flex min-h-screen">
@@ -35,7 +38,7 @@ export default function App() {
         <aside className="w-60 shrink-0 border-r border-line bg-surface px-4 py-5">
           <div className="px-1 pb-5">
             <Wordmark name="VEXIA" size="md" />
-            <p className="mt-2 text-xs text-text-faint">Vexia · AI-native agentic assistant</p>
+            <p className="mt-2 text-xs text-text-faint">Vexia · scripted agent-workspace demo</p>
           </div>
           <nav aria-label="Primary">
             <ul className="space-y-1">
@@ -59,6 +62,7 @@ export default function App() {
         </aside>
 
         <main id="main" className="min-w-0 flex-1 px-6 py-6">
+          <ErrorBoundary key={location.pathname}>
           <Routes>
             <Route path="/" element={<AgentPage />} />
             <Route path="/conversations" element={<ConversationsPage />} />
@@ -75,6 +79,7 @@ export default function App() {
               }
             />
           </Routes>
+          </ErrorBoundary>
         </main>
       </div>
     </ToastProvider>

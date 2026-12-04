@@ -1,6 +1,7 @@
 import { runAgentTurn } from './engine'
 import { loadSettings } from './settings'
-import type { AgentTurn, Citation, ToolCall, TraceStep } from './types'
+import type { AgentTurn } from './types'
+import { parseRemoteTurn } from './validate'
 
 /**
  * Provider-agnostic model layer (Phase 3). The app talks to a
@@ -43,31 +44,11 @@ export interface RemoteModelConfig {
   baseUrl: string
   apiKey: string
   model: string
+  /** Give up on the request after this many milliseconds (default 20 s). */
+  timeoutMs?: number
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-/** Validate a remote response before trusting it as an AgentTurn. */
-function parseRemoteTurn(data: unknown): AgentTurn | null {
-  if (!isRecord(data)) return null
-  if (typeof data.answer !== 'string') return null
-  if (typeof data.grounded !== 'boolean') return null
-  if (typeof data.explanation !== 'string') return null
-  if (typeof data.escalated !== 'boolean') return null
-  if (!Array.isArray(data.citations) || !Array.isArray(data.trace) || !Array.isArray(data.tools)) return null
-  return {
-    answer: data.answer,
-    grounded: data.grounded,
-    citations: data.citations as Citation[],
-    trace: data.trace as TraceStep[],
-    tools: data.tools as ToolCall[],
-    explanation: data.explanation,
-    escalated: data.escalated,
-    worker: 'fallback',
-  }
-}
+export const REMOTE_TIMEOUT_MS = 20_000
 
 export class RemoteModelEngine implements ModelEngine {
   readonly name = 'remote'
@@ -79,33 +60,47 @@ export class RemoteModelEngine implements ModelEngine {
 
   async generate(prompt: string): Promise<AgentTurn> {
     const url = `${this.config.baseUrl.replace(/\/$/, '')}/turn`
-    let response: Response
+    // A hung backend must not hang the chat: abort after the timeout,
+    // which covers both the request and reading the body.
+    const controller = new AbortController()
+    const timeoutMs = this.config.timeoutMs ?? REMOTE_TIMEOUT_MS
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const timeoutError = () =>
+      new Error(`The remote model did not answer within ${Math.round(timeoutMs / 1000)} seconds. The demo engine was not used.`)
     try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.config.apiKey}`,
-        },
-        body: JSON.stringify({ prompt, model: this.config.model }),
-      })
-    } catch {
-      throw new Error('The remote model could not be reached. Check the model provider settings.')
+      let response: Response
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.config.apiKey}`,
+          },
+          body: JSON.stringify({ prompt, model: this.config.model }),
+          signal: controller.signal,
+        })
+      } catch {
+        if (controller.signal.aborted) throw timeoutError()
+        throw new Error('The remote model could not be reached. Check the model provider settings.')
+      }
+      if (!response.ok) {
+        throw new Error(`The remote model returned status ${response.status}. The demo engine was not used.`)
+      }
+      let data: unknown
+      try {
+        data = (await response.json()) as unknown
+      } catch {
+        if (controller.signal.aborted) throw timeoutError()
+        throw new Error('The remote model returned a response the app cannot read. The demo engine was not used.')
+      }
+      const turn = parseRemoteTurn(data)
+      if (!turn) {
+        throw new Error('The remote model returned a response the app cannot use. The demo engine was not used.')
+      }
+      return turn
+    } finally {
+      clearTimeout(timer)
     }
-    if (!response.ok) {
-      throw new Error(`The remote model returned status ${response.status}. The demo engine was not used.`)
-    }
-    let data: unknown
-    try {
-      data = (await response.json()) as unknown
-    } catch {
-      throw new Error('The remote model returned a response the app cannot read. The demo engine was not used.')
-    }
-    const turn = parseRemoteTurn(data)
-    if (!turn) {
-      throw new Error('The remote model returned a response the app cannot use. The demo engine was not used.')
-    }
-    return turn
   }
 }
 

@@ -70,7 +70,7 @@ describe('workers — guardrail settings', () => {
     expect(turn.worker).toBe('fallback')
     expect(turn.trace.some((step) => step.kind === 'handoff')).toBe(true)
     expect(turn.tools).toEqual([
-      { tool: 'escalate', args: { reason: 'no grounding' }, result: 'Conversation queued for a human agent.' },
+      { tool: 'escalate', args: { reason: 'no grounding' }, result: 'Conversation marked for a human handoff (demo: no support queue is connected).' },
     ])
   })
 

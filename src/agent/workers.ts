@@ -1,6 +1,6 @@
 import { formatAmount } from './demo'
 import { demoStore } from '../data/store'
-import { createCancelAction, createRefundAction } from './approval'
+import { createCancelAction, createRefundAction, refundedCents, remainingRefundCents } from './approval'
 import { loadSettings } from './settings'
 import type { AgentTurn, Customer, Order, ToolName, TraceStep, WorkerName } from './types'
 
@@ -21,8 +21,15 @@ export interface WorkerContext {
   text: string
   lower: string
   order?: Order
+  /** A prefixed order id from the message that matches no demo order. */
+  unknownOrderId?: string
   customer?: Customer
   trace: TraceStep[]
+}
+
+/** Prefix used when the message named an order id that does not exist: "I could not find order ORD-2000. ". */
+function unknownOrderNote(unknownOrderId?: string): string {
+  return unknownOrderId ? `I could not find order ${unknownOrderId} in this workspace, so I will not guess. ` : ''
 }
 
 export interface Worker {
@@ -41,7 +48,7 @@ export const refundWorker: Worker = {
   name: 'refund',
   label: 'Refund',
   tools: ['lookupOrder', 'getPolicy'],
-  handle({ order, trace }: WorkerContext): AgentTurn {
+  handle({ order, unknownOrderId, trace }: WorkerContext): AgentTurn {
     const REFUND_POLICY = article('KB-1')
     trace.push({
       kind: 'retrieve',
@@ -52,11 +59,12 @@ export const refundWorker: Worker = {
       trace.push({
         kind: 'guardrail',
         label: 'Guardrail: missing order',
-        detail: 'A refund needs an order number. Asked for it instead of guessing.',
+        detail: unknownOrderId
+          ? `${unknownOrderId} matches no order record. Asked for a valid order number instead of guessing.`
+          : 'A refund needs an order number. Asked for it instead of guessing.',
       })
       return {
-        answer:
-          'I can help with a refund. Refunds are possible within 30 days of delivery and take 3–5 business days. Which order number is it — for example ORD-1042?',
+        answer: `${unknownOrderNote(unknownOrderId)}I can help with a refund. Refunds are possible within 30 days of delivery and take 3–5 business days. Which order number is it — for example ORD-1042?`,
         grounded: true,
         citations: [{ id: 'KB-1', kind: 'article', title: REFUND_POLICY.title }],
         trace,
@@ -105,12 +113,20 @@ export const refundWorker: Worker = {
     // approval, and the chat executes it at once (see ChatPanel).
     // A dry-run or a co-pilot draft therefore never issues a refund.
     const settings = loadSettings()
-    const autoApproved = settings.refundApprovalLimitCents > 0 && order.amountCents <= settings.refundApprovalLimitCents
+    // Only what is left on the order can be refunded now: a partial
+    // refund earlier in the conversation shrinks the next one.
+    const leftToRefund = remainingRefundCents(order)
+    const refundedSoFar = refundedCents(order)
+    const amountLabel =
+      refundedSoFar > 0
+        ? `${formatAmount(leftToRefund)} remaining of ${formatAmount(order.amountCents)}; ${formatAmount(refundedSoFar)} was already refunded`
+        : formatAmount(order.amountCents)
+    const autoApproved = settings.refundApprovalLimitCents > 0 && leftToRefund <= settings.refundApprovalLimitCents
     if (autoApproved) {
       trace.push({
         kind: 'guardrail',
         label: 'Guardrail: auto-approved',
-        detail: `The refund of ${formatAmount(order.amountCents)} is within the workspace auto-approval limit of ${formatAmount(settings.refundApprovalLimitCents)}, so it skips the approval gate.`,
+        detail: `The refund of ${formatAmount(leftToRefund)} is within the workspace auto-approval limit of ${formatAmount(settings.refundApprovalLimitCents)}, so it skips the approval gate.`,
       })
     }
     trace.push({
@@ -120,8 +136,8 @@ export const refundWorker: Worker = {
     })
     return {
       answer: autoApproved
-        ? `I can refund order ${order.id} (${order.item}, ${formatAmount(order.amountCents)}). The refund goes to the original payment method within 3–5 business days. This refund is within the workspace auto-approval limit (${formatAmount(settings.refundApprovalLimitCents)}), so it will be issued automatically.`
-        : `I can refund order ${order.id} (${order.item}, ${formatAmount(order.amountCents)}). The refund goes to the original payment method within 3–5 business days. I have prepared the refund — a human needs to approve it before it is issued.`,
+        ? `I can refund order ${order.id} (${order.item}, ${amountLabel}). The refund goes to the original payment method within 3–5 business days. This refund is within the workspace auto-approval limit (${formatAmount(settings.refundApprovalLimitCents)}), so it will be issued automatically.`
+        : `I can refund order ${order.id} (${order.item}, ${amountLabel}). The refund goes to the original payment method within 3–5 business days. I have prepared the refund — a human needs to approve it before it is issued.`,
       grounded: true,
       citations: [
         { id: order.id, kind: 'order', title: `${order.item} — ${order.status}` },
@@ -151,7 +167,7 @@ export const trackingWorker: Worker = {
   name: 'tracking',
   label: 'Order tracking',
   tools: ['lookupOrder'],
-  handle({ order, trace }: WorkerContext): AgentTurn {
+  handle({ order, unknownOrderId, trace }: WorkerContext): AgentTurn {
     const TRACKING_ARTICLE = article('KB-2')
     trace.push({
       kind: 'retrieve',
@@ -162,11 +178,12 @@ export const trackingWorker: Worker = {
       trace.push({
         kind: 'guardrail',
         label: 'Guardrail: missing order',
-        detail: 'Tracking needs an order number. Asked for it instead of guessing.',
+        detail: unknownOrderId
+          ? `${unknownOrderId} matches no order record. Asked for a valid order number instead of guessing.`
+          : 'Tracking needs an order number. Asked for it instead of guessing.',
       })
       return {
-        answer:
-          'I can track an order for you — I need its order number, for example ORD-1042. What is the order number?',
+        answer: `${unknownOrderNote(unknownOrderId)}I can track an order for you — I need its order number, for example ORD-1042. What is the order number?`,
         grounded: true,
         citations: [{ id: 'KB-2', kind: 'article', title: TRACKING_ARTICLE.title }],
         trace,
@@ -187,8 +204,13 @@ export const trackingWorker: Worker = {
       label: 'Draft answer',
       detail: 'Composed the status from the order record and KB-2.',
     })
+    const refundedSoFar = refundedCents(order)
+    const refundNote =
+      order.status !== 'refunded' && refundedSoFar > 0
+        ? ` ${formatAmount(refundedSoFar)} of ${formatAmount(order.amountCents)} has been refunded so far.`
+        : ''
     return {
-      answer: `Order ${order.id} (${order.item}) is ${order.status}. Tracking number ${order.tracking}.`,
+      answer: `Order ${order.id} (${order.item}) is ${order.status}. Tracking number ${order.tracking}.${refundNote}`,
       grounded: true,
       citations: [
         { id: order.id, kind: 'order', title: `${order.item} — ${order.status}` },
@@ -239,6 +261,34 @@ export const subscriptionWorker: Worker = {
     // The worker itself never executes anything.
     const settings = loadSettings()
     const needsApproval = settings.requireApprovalForCancellation
+    if (customer?.subscriptionCancelled) {
+      // The cancellation already ran earlier in this conversation, so
+      // there is nothing new to prepare — say so and stop here.
+      trace.push({
+        kind: 'guardrail',
+        label: 'Guardrail: already cancelled',
+        detail: 'The subscription was already cancelled; a second cancellation is not prepared.',
+      })
+      return {
+        answer: `${customer.name}'s ${customer.plan} plan was already cancelled. It stays active until the end of the current billing period, then ends — there is nothing left to cancel.`,
+        grounded: true,
+        citations: [
+          { id: 'KB-3', kind: 'article', title: CANCEL_ARTICLE.title },
+          { id: customer.id, kind: 'customer', title: `${customer.name} — ${customer.plan} plan (cancelled)` },
+        ],
+        trace,
+        tools: [
+          {
+            tool: 'lookupCustomer',
+            args: { customerId: customer.id },
+            result: `Customer ${customer.id}: ${customer.name}, plan ${customer.plan}, cancellation already scheduled.`,
+          },
+        ],
+        explanation: 'The customer record shows the cancellation was already executed, so no second cancellation was prepared.',
+        escalated: false,
+        worker: 'subscription',
+      }
+    }
     return {
       answer: customer
         ? `${customer.name} is on the ${customer.plan} plan. A subscription can be cancelled at any time from Settings → Billing; it stays active until the end of the current billing period, with no partial-period refund.${needsApproval ? ' I have prepared the cancellation — a human needs to approve it before it takes effect.' : ' I have prepared the cancellation — the workspace does not require a human approval for cancellations, so it will take effect automatically.'}`
@@ -276,16 +326,16 @@ export const escalationWorker: Worker = {
     trace.push({
       kind: 'handoff',
       label: 'Escalate to human',
-      detail: 'Customer asked for a human. Handing off with the full trace attached.',
+      detail: 'Customer asked for a human. Marked the conversation for a human handoff (simulated in this demo: no support queue is connected).',
     })
     return {
       answer:
-        'Of course — I am handing this conversation to a human agent now, with the full history attached so you do not have to repeat anything.',
+        'Of course — I am handing this conversation to a human agent now.',
       grounded: true,
       citations: [],
       trace,
-      tools: [{ tool: 'escalate', args: { reason: 'customer request' }, result: 'Conversation queued for a human agent.' }],
-      explanation: 'The customer explicitly asked for a human, so the agent escalated with the conversation history attached.',
+      tools: [{ tool: 'escalate', args: { reason: 'customer request' }, result: 'Conversation marked for a human handoff (demo: no support queue is connected).' }],
+      explanation: 'The customer explicitly asked for a human, so the agent marked the conversation for a handoff. In this demo nothing is sent to a real support queue.',
       escalated: true,
       worker: 'escalation',
     }
@@ -310,15 +360,15 @@ export const fallbackWorker: Worker = {
       trace.push({
         kind: 'handoff',
         label: 'Escalate to human',
-        detail: 'No grounding for this question, and the workspace escalates ungrounded turns. Handing off with the full trace attached.',
+        detail: 'No grounding for this question, and the workspace escalates ungrounded turns. Marked the conversation for a human handoff (simulated in this demo).',
       })
       return {
         answer:
-          'I do not have workspace data on that, so I will not guess. I am handing this to a human agent now, with the full history attached so you do not have to repeat anything.',
+          'I do not have workspace data on that, so I will not guess. I am handing this to a human agent now.',
         grounded: false,
         citations: [],
         trace,
-        tools: [{ tool: 'escalate', args: { reason: 'no grounding' }, result: 'Conversation queued for a human agent.' }],
+        tools: [{ tool: 'escalate', args: { reason: 'no grounding' }, result: 'Conversation marked for a human handoff (demo: no support queue is connected).' }],
         explanation:
           'Nothing in the knowledge base or the workspace records covers this question, and the workspace is set to escalate ungrounded turns, so the agent handed off instead of answering from invented facts.',
         escalated: true,
