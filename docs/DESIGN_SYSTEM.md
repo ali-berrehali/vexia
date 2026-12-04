@@ -13,9 +13,12 @@ renders the chosen name, **VEXIA**, in Phase 2.
 - **Font:** Press Start 2P, loaded locally from
   `public/fonts/PressStart2P-Regular.ttf` via `@font-face`
   (`font-display: swap`). Never hotlinked, never an image.
-- **Colour:** one colour per letter, in order, from the wordmark
-  scale — violet, sky, emerald, amber, rose, cyan, lime. Colourful
-  at a glance, crisp at small sizes.
+- **Colour:** one gold tone per letter, in order, from the wordmark
+  scale — bright yellow-gold down to orange-brown — on a near-black
+  field (`#0e0a06`). The field is part of the lockup: bright gold on
+  a white surface is illegible (0.72:1), while every gold tone passes
+  WCAG 2.2 AA (7.35:1–14.26:1) on the dark field. Gold at a glance,
+  crisp at small sizes.
 - **Usage:** the wordmark is the brand. It appears in the sidebar and
   on the agent workspace header. It is never used for body copy,
   buttons, or headings — Press Start 2P is a display face only.
@@ -38,12 +41,18 @@ renders the chosen name, **VEXIA**, in Phase 2.
 | text-soft | `#4c4468` | Secondary text |
 | text-faint | `#5f6b7a` | Muted text on white (5.43:1 — passes AA) |
 | violet | `#8b5cf6` | Primary accent, focus ring |
-| cyan | `#22d3ee` | Wordmark, info |
+| cyan | `#22d3ee` | Info |
 | amber | `#f59e0b` | Warnings, "not grounded" |
 | emerald | `#34d399` | Success |
-| rose | `#fb7185` | Wordmark, danger |
-| sky | `#38bdf8` | Wordmark |
-| lime | `#a3e635` | Wordmark |
+| rose | `#fb7185` | Danger |
+| sky | `#38bdf8` | Palette accent |
+| lime | `#a3e635` | Palette accent |
+| gold-bright | `#ffd84d` | Wordmark letter (on dark field, 14.26:1) |
+| gold | `#f2b705` | Wordmark letter (on dark field, 10.85:1) |
+| gold-deep | `#e8a317` | Wordmark letter (on dark field, 9.09:1) |
+| gold-pale | `#ffc93c` | Wordmark letter (on dark field, 12.84:1) |
+| gold-brown | `#d98e04` | Wordmark letter (on dark field, 7.35:1) |
+| wordmark-field | `#0e0a06` | Wordmark field (near-black) |
 
 ## Type scale
 

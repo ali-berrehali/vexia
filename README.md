@@ -1,7 +1,8 @@
-# Vexia 🤖✨
+# VEXIA 🤖✨
 
-> **Vexia — an AI-native agentic assistant workspace.** The brand is
-> the text **VEXIA** in Press Start 2P — real text, never an image.
+> **VEXIA — an AI-native agentic assistant workspace.** The brand is
+> the text **VEXIA** in Press Start 2P — gold pixel letters on a
+> near-black field, real text, never an image.
 
 **An AI agent that does the work — not a chatbot that talks about it.** 💬🔧
 
@@ -11,6 +12,32 @@ customer issues end to end: it understands intent, calls tools, answers
 with citations, explains itself, and hands off to a human when it
 should — across chat 🎙️ and voice, with a human approval gate 🛡️
 before any mutating action.
+
+---
+
+## 🌍 Polyglot — seven languages, each genuinely used
+
+Every language is at least **+30% bigger** than the same language in
+Vantage, and every module works on the real demo data (the same
+30-turn sample, the same knowledge articles, the same playbooks) —
+no dead files. (GitHub's language sidebar names only the top six
+languages and groups the rest under "Other" — Zig and SQL live
+there; the full breakdown is this table.)
+
+| Language | What it does | Bytes (target) | Tests |
+| --- | --- | --- | --- |
+| 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,612 (≥ 68,500) | 79 |
+| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 (≥ 47,900) | 38 |
+| 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 69,441 incl. tests (≥ 40,600) | 54 |
+| ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers (≥ 19,500) | 36 |
+| 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 30,939 (≥ 13,900) | load + views |
+| 🔩 C `c/` | Native guardrail/policy evaluator — ALLOW / NEEDS_APPROVAL / REFUSE | 50,783 (≥ 8,000) | 63 |
+| ⚡ Zig `zig/` | `vexia-trace` — trace inspector that flags ungrounded turns and handoffs | 34,822 (≥ 6,000) | 15 |
+
+Ranking scores agree across Rust, Go, and C++ (e.g. "refund policy"
+→ KB-1, 7.67), and the SQL `analytics_summary` view reproduces the
+web app's numbers exactly (30 turns, 0.8000 / 0.9000 / 0.2000 /
+0.9000, median 1,200 ms).
 
 ---
 
@@ -99,11 +126,16 @@ Ali Berrehail.
 ## 🎨 Brand rule
 
 The brand is **text, not an image**. The wordmark is real text in
-Press Start 2P — colourful (one colour per letter), beautiful, clear —
-loaded from `public/fonts/PressStart2P-Regular.ttf` with `@font-face`
-in `src/index.css`. The README title is plain text: GitHub strips
+Press Start 2P — one gold tone per letter (bright yellow-gold down
+to orange-brown) on a near-black field, like a gold pixel banner but
+rendered as text, never a picture. The gold letters need the dark
+field to be legible (bright gold on white is unreadable), so the
+field is part of the lockup in the app — sidebar and agent workspace
+header. The font is loaded from
+`public/fonts/PressStart2P-Regular.ttf` with `@font-face` in
+`src/index.css`. The README title is plain text VEXIA: GitHub strips
 custom fonts from README text, so no banner image is used anywhere
-in this project.
+in this project. The tagline stays "AI-native agentic assistant".
 
 ## 🛠️ Stack
 
@@ -139,28 +171,6 @@ Key architectural ideas (borrowed as **ideas**, not code — see
   the records it used; ungrounded questions are refused, never
   answered from invented facts; a trace view shows why the agent
   answered the way it did.
-
-## 🌍 Polyglot — seven languages, each genuinely used
-
-Every language is at least **+30% bigger** than the same language in
-Vantage, and every module works on the real demo data (the same
-30-turn sample, the same knowledge articles, the same playbooks) —
-no dead files.
-
-| Language | What it does | Bytes (target) | Tests |
-| --- | --- | --- | --- |
-| 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,612 (≥ 68,500) | 79 |
-| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 (≥ 47,900) | 38 |
-| 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 69,441 incl. tests (≥ 40,600) | 54 |
-| ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers (≥ 19,500) | 36 |
-| 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 30,939 (≥ 13,900) | load + views |
-| 🔩 C `c/` | Native guardrail/policy evaluator — ALLOW / NEEDS_APPROVAL / REFUSE | 50,783 (≥ 8,000) | 63 |
-| ⚡ Zig `zig/` | `vexia-trace` — trace inspector that flags ungrounded turns and handoffs | 34,925 (≥ 6,000) | 15 |
-
-Ranking scores agree across Rust, Go, and C++ (e.g. "refund policy"
-→ KB-1, 7.67), and the SQL `analytics_summary` view reproduces the
-web app's numbers exactly (30 turns, 0.8000 / 0.9000 / 0.2000 /
-0.9000, median 1,200 ms).
 
 ## ✅ Phased plan
 
@@ -200,9 +210,9 @@ Full detail, verification steps, and done-criteria per phase:
 ## 🎨 Design system
 
 Tokens, type scale, and component inventory: `docs/DESIGN_SYSTEM.md`.
-The wordmark is real text in Press Start 2P — one colour per letter.
-Every component ships with keyboard support, visible focus, and AA
-contrast.
+The wordmark is real text in Press Start 2P — one gold tone per letter
+on a near-black field. Every component ships with keyboard support,
+visible focus, and AA contrast.
 
 ## 🚀 Getting started
 

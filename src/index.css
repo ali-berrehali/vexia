@@ -12,7 +12,8 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-pixel: "Press Start 2P", ui-monospace, monospace;
 
-  /* Brand palette — the wordmark draws one colour per letter from this scale. */
+  /* Brand palette — the wordmark draws one gold tone per letter from
+     this scale, on the near-black wordmark field. */
   --color-ink: #17122b;
   --color-ink-soft: #2a2342;
   --color-paper: #faf9ff;
@@ -30,6 +31,15 @@
   --color-rose: #be123c;
   --color-sky: #38bdf8;
   --color-lime: #a3e635;
+
+  /* Gold wordmark scale (mirrors src/design/tokens.ts) — gold letters
+     only ever sit on the near-black wordmark field. */
+  --color-gold-bright: #ffd84d;
+  --color-gold: #f2b705;
+  --color-gold-deep: #e8a317;
+  --color-gold-pale: #ffc93c;
+  --color-gold-brown: #d98e04;
+  --color-wordmark-field: #0e0a06;
 }
 
 @layer base {

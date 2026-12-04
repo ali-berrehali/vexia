@@ -17,8 +17,8 @@ const NAV = [
 
 /**
  * App shell: skip link, sidebar with the text wordmark, routed main.
- * The wordmark is real text in Press Start 2P — colourful, clear —
- * never an image. ToastProvider wraps the app so any page can show
+ * The wordmark is real text in Press Start 2P — gold pixel letters
+ * on a dark field — never an image. ToastProvider wraps the app so any page can show
  * feedback toasts (playbook saved, dry-run finished, …).
  */
 export default function App() {
