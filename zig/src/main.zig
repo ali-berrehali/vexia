@@ -18,8 +18,12 @@
 // or a missing required field), 2 usage error, 3 --strict was given
 // and the trace has at least one flag.
 //
-// Written for Zig 0.17: main takes std.process.Init, which carries
-// the argument vector and the threaded I/O interface.
+// Builds on Zig 0.15.x and Zig 0.17. On 0.17, main receives a
+// std.process.Init (argument vector plus I/O interface); 0.15 has no
+// such type and instead uses std.fs with std.process.argsWithAllocator.
+// `main` below selects the matching entry point at compile time, so
+// only the code for the compiler in use is analysed. Everything after
+// the input is read (parsing, printing, exit code) is shared.
 const std = @import("std");
 const trace = @import("trace.zig");
 
@@ -41,7 +45,7 @@ const usage =
     \\
 ;
 
-fn printMessage(writer: *std.Io.Writer, message: *const trace.Message, allocator: std.mem.Allocator) !void {
+fn showMessage(writer: *std.Io.Writer, message: *const trace.Message, allocator: std.mem.Allocator) !void {
     if (std.mem.eql(u8, message.role, "user")) {
         try writer.print("Customer: {s}\n", .{message.text});
         return;
@@ -90,11 +94,44 @@ fn printMessage(writer: *std.Io.Writer, message: *const trace.Message, allocator
     try writer.print("  why: {s}\n", .{turn.explanation});
 }
 
-/// Read all of stdin into an owned buffer.
-fn readStdin(io: std.Io, allocator: std.mem.Allocator) ![]u8 {
-    var buffer: [4096]u8 = undefined;
-    var stdin_reader = std.Io.File.stdin().reader(io, &buffer);
-    const reader = &stdin_reader.interface;
+const CliOptions = struct {
+    path: ?[]const u8 = null,
+    strict: bool = false,
+};
+
+const ParseOutcome = union(enum) {
+    run: CliOptions,
+    exit: u8,
+};
+
+/// Parse the command line. `args` is any iterator with `next()`
+/// returning `?[]const u8`, positioned after the program name.
+fn readOptions(args: anytype, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !ParseOutcome {
+    var options: CliOptions = .{};
+    while (args.next()) |arg| {
+        if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
+            try stdout.writeAll(usage);
+            try stdout.flush();
+            return .{ .exit = 0 };
+        } else if (std.mem.eql(u8, arg, "--strict")) {
+            options.strict = true;
+        } else if (std.mem.startsWith(u8, arg, "-")) {
+            stderr.print("vexia-trace: unknown option {s}\n", .{arg}) catch {};
+            try stderr.flush();
+            return .{ .exit = 2 };
+        } else if (options.path == null) {
+            options.path = arg;
+        } else {
+            stderr.print("vexia-trace: takes at most one input file\n", .{}) catch {};
+            try stderr.flush();
+            return .{ .exit = 2 };
+        }
+    }
+    return .{ .run = options };
+}
+
+/// Read the whole of a reader into an owned buffer.
+fn slurpReader(reader: *std.Io.Reader, allocator: std.mem.Allocator) ![]u8 {
     var collected: std.ArrayList(u8) = .empty;
     var chunk: [4096]u8 = undefined;
     while (true) {
@@ -105,56 +142,18 @@ fn readStdin(io: std.Io, allocator: std.mem.Allocator) ![]u8 {
     return collected.toOwnedSlice(allocator);
 }
 
-pub fn main(init: std.process.Init) !u8 {
-    const allocator = init.arena.allocator();
-    const io = init.io;
-
-    var stdout_buffer: [4096]u8 = undefined;
-    var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buffer);
-    const stdout = &stdout_writer.interface;
-    var stderr_buffer: [1024]u8 = undefined;
-    var stderr_writer = std.Io.File.stderr().writer(io, &stderr_buffer);
-    const stderr = &stderr_writer.interface;
-
-    var path: ?[]const u8 = null;
-    var strict = false;
-    var args = std.process.Args.Iterator.init(init.minimal.args);
-    _ = args.skip(); // program name
-    while (args.next()) |arg| {
-        if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
-            try stdout.writeAll(usage);
-            try stdout.flush();
-            return 0;
-        } else if (std.mem.eql(u8, arg, "--strict")) {
-            strict = true;
-        } else if (std.mem.startsWith(u8, arg, "-")) {
-            stderr.print("vexia-trace: unknown option {s}\n", .{arg}) catch {};
-            try stderr.flush();
-            return 2;
-        } else if (path == null) {
-            path = arg;
-        } else {
-            stderr.print("vexia-trace: takes at most one input file\n", .{}) catch {};
-            try stderr.flush();
-            return 2;
-        }
+fn noteReadError(stderr: *std.Io.Writer, path: ?[]const u8, err: anyerror) !u8 {
+    if (path) |file_path| {
+        stderr.print("vexia-trace: cannot read {s}: {}\n", .{ file_path, err }) catch {};
+    } else {
+        stderr.print("vexia-trace: cannot read stdin: {}\n", .{err}) catch {};
     }
+    try stderr.flush();
+    return 1;
+}
 
-    const text: []const u8 = blk: {
-        if (path) |file_path| {
-            break :blk std.Io.Dir.cwd().readFileAlloc(io, file_path, allocator, .limited(16 * 1024 * 1024)) catch |err| {
-                stderr.print("vexia-trace: cannot read {s}: {}\n", .{ file_path, err }) catch {};
-                try stderr.flush();
-                return 1;
-            };
-        }
-        break :blk readStdin(io, allocator) catch |err| {
-            stderr.print("vexia-trace: cannot read stdin: {}\n", .{err}) catch {};
-            try stderr.flush();
-            return 1;
-        };
-    };
-
+/// Parse, print, and summarise a trace that has already been read.
+fn runInspection(allocator: std.mem.Allocator, text: []const u8, strict: bool, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !u8 {
     var result = trace.parseTrace(allocator, text) catch |err| {
         const message = switch (err) {
             trace.TraceError.NotJson => "input is not valid JSON",
@@ -177,7 +176,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     for (inspected.messages) |*message| {
-        try printMessage(stdout, message, allocator);
+        try showMessage(stdout, message, allocator);
         try stdout.print("\n", .{});
     }
 
@@ -209,4 +208,73 @@ pub fn main(init: std.process.Init) !u8 {
         return 3;
     }
     return 0;
+}
+
+/// The entry point for the compiler in use (see the header comment).
+pub const main = if (@hasDecl(std.process, "Init")) mainNew else mainOld;
+
+/// Zig 0.17 entry point: std.process.Init carries args and I/O.
+fn mainNew(init: std.process.Init) !u8 {
+    const allocator = init.arena.allocator();
+    const io = init.io;
+
+    var stdout_buffer: [4096]u8 = undefined;
+    var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buffer);
+    const stdout = &stdout_writer.interface;
+    var stderr_buffer: [1024]u8 = undefined;
+    var stderr_writer = std.Io.File.stderr().writer(io, &stderr_buffer);
+    const stderr = &stderr_writer.interface;
+
+    var args = std.process.Args.Iterator.init(init.minimal.args);
+    _ = args.skip(); // program name
+    const options = switch (try readOptions(&args, stdout, stderr)) {
+        .exit => |code| return code,
+        .run => |options| options,
+    };
+
+    const text: []const u8 = blk: {
+        if (options.path) |file_path| {
+            break :blk std.Io.Dir.cwd().readFileAlloc(io, file_path, allocator, .limited(16 * 1024 * 1024)) catch |err|
+                return noteReadError(stderr, options.path, err);
+        }
+        var stdin_buffer: [4096]u8 = undefined;
+        var stdin_reader = std.Io.File.stdin().reader(io, &stdin_buffer);
+        break :blk slurpReader(&stdin_reader.interface, allocator) catch |err|
+            return noteReadError(stderr, null, err);
+    };
+    return runInspection(allocator, text, options.strict, stdout, stderr);
+}
+
+/// Zig 0.15.x entry point: std.fs files and an allocated arg iterator.
+fn mainOld() !u8 {
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var stdout_buffer: [4096]u8 = undefined;
+    var stdout_writer = std.fs.File.stdout().writer(&stdout_buffer);
+    const stdout = &stdout_writer.interface;
+    var stderr_buffer: [1024]u8 = undefined;
+    var stderr_writer = std.fs.File.stderr().writer(&stderr_buffer);
+    const stderr = &stderr_writer.interface;
+
+    var args = try std.process.argsWithAllocator(allocator);
+    defer args.deinit();
+    _ = args.skip(); // program name
+    const options = switch (try readOptions(&args, stdout, stderr)) {
+        .exit => |code| return code,
+        .run => |options| options,
+    };
+
+    const text: []const u8 = blk: {
+        if (options.path) |file_path| {
+            break :blk std.fs.cwd().readFileAlloc(allocator, file_path, 16 * 1024 * 1024) catch |err|
+                return noteReadError(stderr, options.path, err);
+        }
+        var stdin_buffer: [4096]u8 = undefined;
+        var stdin_reader = std.fs.File.stdin().reader(&stdin_buffer);
+        break :blk slurpReader(&stdin_reader.interface, allocator) catch |err|
+            return noteReadError(stderr, null, err);
+    };
+    return runInspection(allocator, text, options.strict, stdout, stderr);
 }

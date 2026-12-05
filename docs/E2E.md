@@ -15,11 +15,15 @@ npx playwright test e2e/a11y.spec.ts
 
 `playwright.config.ts` serves the production build with
 `npm run preview -- --port 4174 --strictPort` (`reuseExistingServer:
-true`, one worker). The browser binary is the cached full Chromium at
-`~/.cache/ms-playwright/chromium-1148/chrome-linux/chrome` — Playwright
-1.65 defaults to the headless-shell build, which is not in the cache,
-so the config points at the cached binary explicitly. No browser is
-downloaded. Each test gets a fresh browser context, so localStorage
+true`, one worker). The browser is the Chromium Playwright installed
+(`npx playwright install chromium`, once). To run the suite against
+another Chromium or Chrome binary, set
+`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome`. The voice-failure
+scenarios do not depend on a real recogniser: they install a stub
+that refuses (`withFailingRecogniser` in `e2e/helpers.ts`), because
+browsers disagree here — some Chromium builds refuse the request,
+while Playwright's headless shell accepts it and stays listening.
+Each test gets a fresh browser context, so localStorage
 (checkpoints, settings) never leaks between tests.
 
 ## Scenarios
@@ -40,7 +44,7 @@ downloaded. Each test gets a fresh browser context, so localStorage
 | 10 | Order-card Refund button routes through the approval gate |
 | 11 | Subscription cancellation pauses for approval, then approval executes it |
 | 12 | Asking for a human hands the conversation off and disables the input |
-| 13 | Voice input fails gracefully in a browser without a working recogniser (alert "Voice input failed", chat still works) |
+| 13 | Voice input fails gracefully when the recogniser refuses (the test stubs the refusal; alert "Voice input failed", chat still works) |
 | 14 | Read-aloud control is offered on agent replies |
 | 15 | Approved refund survives a reload: the checkpoint restores the conversation and the order stays refunded |
 

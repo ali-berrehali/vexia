@@ -266,3 +266,40 @@ def test_main_check_mode_returns_zero(capsys):
 def test_main_out_mode_writes_one_directory(tmp_path):
     assert seed.main(["--repo", str(REPO), "--out", str(tmp_path)]) == 0
     assert len(list(tmp_path.glob("*.json"))) == 7
+
+
+# ---------------------------------------------------------------------------
+# SQL seed rows (db/schema.sql) agree with the canonical data.
+# ---------------------------------------------------------------------------
+
+def test_cross_check_sql_matches_schema():
+    assert seed.cross_check_sql(REPO) == []
+
+
+def test_sql_inserts_parses_every_seed_table():
+    rows = seed.sql_inserts((REPO / "db" / "schema.sql").read_text(encoding="utf-8"))
+    assert len(rows["turn_records"]) == 30
+    assert len(rows["messages"]) == 8
+    assert len(rows["trace_steps"]) == 18
+    assert rows["orders"][0]["amount_cents"] == 12900
+    assert rows["turn_records"][0]["grounded"] is True
+
+
+def test_sql_inserts_handles_escaped_quotes_and_null():
+    rows = seed.sql_inserts("INSERT INTO t (a, b, c) VALUES ('it''s', NULL, -5), ('x', TRUE, 0);")
+    assert rows["t"] == [{"a": "it's", "b": None, "c": -5}, {"a": "x", "b": True, "c": 0}]
+
+
+def test_cross_check_sql_detects_drift(tmp_path):
+    schema = (REPO / "db" / "schema.sql").read_text(encoding="utf-8")
+    (tmp_path / "db").mkdir()
+    (tmp_path / "db" / "schema.sql").write_text(
+        schema.replace("'Nimbus Keyboard', 8900", "'Nimbus Keyboard', 8999").replace(
+            "'CONV-271', '2026-11-27', 'Chat', 'tracking', TRUE, FALSE, TRUE, 900)",
+            "'CONV-271', '2026-11-27', 'Chat', 'tracking', TRUE, FALSE, TRUE, 901)",
+        ),
+        encoding="utf-8",
+    )
+    problems = seed.cross_check_sql(tmp_path)
+    assert any("orders row 2" in p for p in problems)
+    assert any("turn_records row 1" in p for p in problems)

@@ -354,7 +354,7 @@ TRANSCRIPTS: dict[str, list[dict[str, Any]]] = {
                     {"kind": "handoff", "label": "Escalate to human", "detail": "Customer asked for a human. Handing off with the full trace attached."},
                 ],
                 "tools": [
-                    {"tool": "escalate", "args": {"reason": "customer request"}, "result": "Conversation queued for a human agent."}
+                    {"tool": "escalate", "args": {"reason": "customer request"}, "result": "Conversation marked for a human handoff (demo: no support queue is connected)."}
                 ],
                 "explanation": "The customer explicitly asked for a human, so the agent escalated with the conversation history attached.",
                 "escalated": True,
@@ -640,6 +640,142 @@ def cross_check_transcripts(repo_root: Path) -> list[str]:
     return problems
 
 
+_INSERT_PATTERN = re.compile(r"INSERT INTO (\w+)\s*\((.*?)\)\s*VALUES", re.DOTALL)
+
+
+def _read_value_rows(text: str, start: int) -> list[tuple[Any, ...]]:
+    """Parse `(v, v, ...), (...);` starting at `start` into tuples.
+
+    Values are single-quoted strings ('' escapes a quote), integers,
+    TRUE/FALSE, or NULL — the only literals db/schema.sql uses.
+    """
+    rows: list[tuple[Any, ...]] = []
+    i = start
+    row: list[Any] | None = None
+    while i < len(text):
+        char = text[i]
+        if char == ";" and row is None:
+            break
+        if char == "-" and text.startswith("--", i):
+            i = text.index("\n", i) if "\n" in text[i:] else len(text)
+            continue
+        if char == "(" and row is None:
+            row = []
+            i += 1
+            continue
+        if char == ")" and row is not None:
+            rows.append(tuple(row))
+            row = None
+            i += 1
+            continue
+        if row is not None and char == "'":
+            j = i + 1
+            parts: list[str] = []
+            while True:
+                k = text.index("'", j)
+                parts.append(text[j:k])
+                if text.startswith("''", k):
+                    parts.append("'")
+                    j = k + 2
+                    continue
+                i = k + 1
+                break
+            row.append("".join(parts))
+            continue
+        if row is not None and (char.isalnum() or char == "-"):
+            m = re.match(r"-?\w+", text[i:])
+            assert m is not None
+            word = m.group(0)
+            upper = word.upper()
+            if upper == "TRUE":
+                row.append(True)
+            elif upper == "FALSE":
+                row.append(False)
+            elif upper == "NULL":
+                row.append(None)
+            else:
+                row.append(int(word))
+            i += len(word)
+            continue
+        i += 1
+    return rows
+
+
+def sql_inserts(text: str) -> dict[str, list[dict[str, Any]]]:
+    """Every INSERT in a SQL file, as {table: [ {column: value} ]}."""
+    tables: dict[str, list[dict[str, Any]]] = {}
+    for match in _INSERT_PATTERN.finditer(text):
+        table = match.group(1)
+        columns = [c.strip() for c in match.group(2).split(",")]
+        for values in _read_value_rows(text, match.end()):
+            tables.setdefault(table, []).append(dict(zip(columns, values)))
+    return tables
+
+
+def cross_check_sql(repo_root: Path) -> list[str]:
+    """Compare the seed rows in db/schema.sql with the canonical data."""
+    problems: list[str] = []
+    rows = sql_inserts(_read(repo_root, "db/schema.sql"))
+
+    def compare(table: str, actual: list[tuple[Any, ...]], expected: list[tuple[Any, ...]]) -> None:
+        if len(actual) != len(expected):
+            problems.append(f"schema.sql {table}: {len(actual)} rows, seed.py has {len(expected)}")
+            return
+        for index, (got, want) in enumerate(zip(actual, expected), start=1):
+            if got != want:
+                problems.append(f"schema.sql {table} row {index} differs: SQL {got} != seed.py {want}")
+
+    compare(
+        "customers",
+        [(r["id"], r["name"], r["email"], r["plan"]) for r in rows.get("customers", [])],
+        [(c["id"], c["name"], c["email"], c["plan"]) for c in CUSTOMERS],
+    )
+    compare(
+        "orders",
+        [(r["id"], r["customer_id"], r["item"], r["amount_cents"], r["status"], r["tracking"]) for r in rows.get("orders", [])],
+        [(o["id"], o["customerId"], o["item"], o["amountCents"], o["status"], o["tracking"]) for o in ORDERS],
+    )
+    compare(
+        "articles",
+        [(r["id"], r["title"], r["body"]) for r in rows.get("articles", [])],
+        [(a["id"], a["title"], a["body"]) for a in ARTICLES],
+    )
+    compare(
+        "conversations",
+        [
+            (r["id"], r["customer_id"], r["customer_name"], r["topic"], r["status"], r["channel"], r["started_at"])
+            for r in rows.get("conversations", [])
+        ],
+        [
+            (c["id"], c["customerId"], c["customer"], c["topic"], c["status"], c["channel"], c["startedAt"])
+            for c in CONVERSATIONS
+        ],
+    )
+    compare(
+        "playbooks",
+        [(r["id"], r["title"]) for r in rows.get("playbooks", [])],
+        [(p["id"], p["title"]) for p in PLAYBOOKS],
+    )
+    compare(
+        "turn_records",
+        [
+            (
+                r["turn_date"],
+                r["conversation_id"],
+                r["channel"],
+                r["worker"],
+                r["grounded"],
+                r["escalated"],
+                r["resolved"],
+                r["first_reply_ms"],
+            )
+            for r in rows.get("turn_records", [])
+        ],
+        list(SEED_ROWS),
+    )
+    return problems
+
+
 def cross_check_all(repo_root: Path) -> list[str]:
     """Run every TypeScript cross-check. Empty list means agreement."""
     problems: list[str] = []
@@ -649,6 +785,7 @@ def cross_check_all(repo_root: Path) -> list[str]:
         cross_check_playbooks,
         cross_check_conversations,
         cross_check_transcripts,
+        cross_check_sql,
     ):
         problems.extend(check(repo_root))
     return problems

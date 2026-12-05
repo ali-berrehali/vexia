@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { askAgent, conversation } from './helpers'
+import { askAgent, conversation, withFailingRecogniser } from './helpers'
 
 test.describe('agent workspace', () => {
   test('agent page loads with stats, seed messages, and suggestions', async ({ page }) => {
@@ -116,16 +116,40 @@ test.describe('agent workspace', () => {
     await askAgent(page, 'Talk to a human')
     const chat = conversation(page)
     await expect(chat).toContainText('handing this conversation to a human agent now')
-    await expect(page.getByText('This conversation was handed off to a human agent with the full trace attached.')).toBeVisible()
+    await expect(page.getByText(/marked for a human handoff\. In this demo the handoff is simulated/)).toBeVisible()
     await expect(page.getByLabel('Message the agent')).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
   })
 
-  test('voice input fails gracefully in a browser without a working recogniser', async ({ page }) => {
+  test('a handoff survives a reload, and New conversation unlocks the workspace', async ({ page }) => {
     await page.goto('/')
-    // This Chromium exposes webkitSpeechRecognition but its service
-    // refuses the request, so the app must surface the failure as a
-    // polite alert instead of hanging in a listening state.
+    await page.getByRole('button', { name: 'Talk to a human', exact: true }).click()
+    await expect(page.getByLabel('Message the agent')).toBeDisabled()
+    await page.reload()
+    await expect(page.getByLabel('Message the agent')).toBeDisabled()
+    await page.getByRole('button', { name: 'New conversation', exact: true }).click()
+    await expect(page.getByLabel('Message the agent')).toBeEnabled()
+    await expect(page.getByText(/This conversation was marked for a human handoff/)).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByLabel('Message the agent')).toBeEnabled()
+    // The workspace answers again after the reset.
+    await page.getByLabel('Message the agent').fill('Where is order ORD-1042?')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(conversation(page)).toContainText('TRK-884120')
+  })
+
+  test('a 5-digit order id is never mapped onto a demo order', async ({ page }) => {
+    await askAgent(page, 'Refund order ORD-10431')
+    await expect(conversation(page)).toContainText('I could not find order ORD-10431')
+    await expect(page.getByText('Approval required')).toHaveCount(0)
+  })
+
+  test('voice input fails gracefully in a browser without a working recogniser', async ({ page }) => {
+    // The recogniser here is the refusing stub (browsers disagree
+    // about real voice input), so the app must answer the failure
+    // with a polite alert instead of hanging in a listening state.
+    await withFailingRecogniser(page)
+    await page.goto('/')
     await page.getByRole('button', { name: 'Voice input' }).click()
     await expect(page.getByRole('alert')).toContainText('Voice input failed')
     await expect(page.getByText('Listening… speak now.')).toHaveCount(0)

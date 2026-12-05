@@ -46,3 +46,41 @@ export async function withRefundLimit(page: Page, limitCents: number) {
     )
   }, limitCents)
 }
+
+/**
+ * Replace the speech recogniser with one that always fails, before
+ * the app loads. Browsers disagree about voice input: some Chromium
+ * builds refuse the request outright, while Playwright's headless
+ * shell accepts it and keeps listening. The voice-failure tests
+ * install this stub so they exercise the app's error path the same
+ * way on every machine.
+ */
+export async function withFailingRecogniser(page: Page) {
+  await page.addInitScript(() => {
+    // A recogniser that refuses every request. The app constructs it
+    // with `new`, so this is a factory function that hands back the
+    // same refusing object each time.
+    function refusingRecognition() {
+      const rec = {
+        lang: 'en-US',
+        interimResults: false,
+        continuous: false,
+        onresult: null as ((event: unknown) => void) | null,
+        onend: null as (() => void) | null,
+        onerror: null as ((event: { error: string }) => void) | null,
+        start() {
+          setTimeout(() => {
+            rec.onerror?.({ error: 'network' })
+            rec.onend?.()
+          }, 0)
+        },
+        stop() {},
+        abort() {},
+      }
+      return rec
+    }
+    const w = window as unknown as Record<string, unknown>
+    w.SpeechRecognition = refusingRecognition
+    w.webkitSpeechRecognition = refusingRecognition
+  })
+}

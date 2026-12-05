@@ -27,19 +27,62 @@ const WORKERS: Record<WorkerName, Worker> = {
   fallback: fallbackWorker,
 }
 
+/**
+ * The classifier is a fixed word list, not a model. It scans the
+ * message for trigger phrases in the order below; the first match
+ * decides the worker. A message that only names a known order (no
+ * trigger phrase at all) still counts as a tracking question. When
+ * nothing matches, the fallback worker refuses honestly.
+ */
+const INTENT_TRIGGERS: Array<{ words: string[]; intent: WorkerName }> = [
+  { words: ['refund', 'money back', 'reimburse'], intent: 'refund' },
+  { words: ['order', 'track', 'where is', 'package', 'parcel', 'shipping', 'delivery', 'status'], intent: 'tracking' },
+  { words: ['cancel'], intent: 'subscription' },
+]
+
+/**
+ * A handoff has to be asked for outright: "human", "escalate", "real
+ * person", or "agent" next to a qualifier ("a real agent", "an agent",
+ * "live agent"). The bare word "agent" ("Is this agent any good?")
+ * does not hand the conversation over.
+ */
+const HANDOFF_PATTERN = /\b(?:humans?|escalate|real person|(?:a|an|another|real|live|support) agent)\b/i
+
 export function classifyIntent(text: string): WorkerName {
   const lower = text.toLowerCase()
-  if (lower.includes('refund')) return 'refund'
-  if (lower.includes('order') || lower.includes('track') || lower.includes('where is')) return 'tracking'
-  if (lower.includes('cancel')) return 'subscription'
-  if (lower.includes('human') || lower.includes('agent') || lower.includes('escalate')) return 'escalation'
+  for (const { words, intent } of INTENT_TRIGGERS) {
+    if (words.some((w) => lower.includes(w))) return intent
+  }
+  if (HANDOFF_PATTERN.test(text)) return 'escalation'
+  if (matchOrderId(text).order) return 'tracking'
   return 'fallback'
 }
 
-function matchOrderId(text: string): Order | undefined {
-  const match = text.match(/ord-?\s?(\d{4})/i)
-  if (!match) return undefined
-  return demoStore.orders.getOne(`ORD-${match[1]}`)
+/**
+ * Find the order a message is about, if any. `ORD-1042`, `ord 1042`
+ * and `ord1042` all match regardless of case; the full number is
+ * read, so `ORD-10421` means order 10421 (unknown) and never folds
+ * onto `ORD-1042`. `ord` has to start a word, so "password 1234"
+ * is not an order id. A bare number (`1042`, `#1042`) also matches —
+ * but only when that number belongs to a real demo order, so a random
+ * year or price never turns into an order. An unknown prefixed id does
+ * not stop the search: the rest of the message is still scanned, and
+ * the first unknown prefixed id is reported so the worker can say it
+ * was not found instead of guessing.
+ */
+export function matchOrderId(text: string): { order?: Order; unknownId?: string } {
+  let unknownId: string | undefined
+  for (const hit of text.matchAll(/\bord-?\s?(\d+)/gi)) {
+    const id = `ORD-${hit[1]}`
+    const order = demoStore.orders.getOne(id)
+    if (order) return { order }
+    unknownId ??= id
+  }
+  for (const hit of text.matchAll(/(?:^|[^\d-])#?(\d{4})(?!\d)/g)) {
+    const order = demoStore.orders.getOne(`ORD-${hit[1]}`)
+    if (order) return { order }
+  }
+  return { unknownId }
 }
 
 function matchCustomer(text: string): Customer | undefined {
@@ -54,10 +97,12 @@ export function routeTurn(prompt: string): AgentTurn {
   const trace: TraceStep[] = [
     { kind: 'intent', label: 'Understand intent', detail: `Classified the message: "${text.slice(0, 80)}"` },
   ]
+  const { order, unknownId } = matchOrderId(text)
   const turn = worker.handle({
     text,
     lower: text.toLowerCase(),
-    order: matchOrderId(text),
+    order,
+    unknownOrderId: unknownId,
     customer: matchCustomer(text),
     trace,
   })

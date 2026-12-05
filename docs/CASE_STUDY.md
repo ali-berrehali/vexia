@@ -1,24 +1,23 @@
-# Case Study — Vexia: an AI-native agentic assistant, end to end
+# Case Study — Vexia: a scripted customer-support agent workspace, end to end
 
-> How a conversational AI agent workspace was designed and built from
-> scratch in five phases — discovery, architecture, shipping, and the
-> measured outcomes of the quality loop.
+> How a demo agent workspace was designed and built from scratch in
+> five phases — discovery, architecture, shipping, and the measured
+> outcomes of the quality loop. The built-in agent is a scripted
+> keyword router over demo data, not a language model; a real model
+> can be plugged in through the `POST /turn` contract.
 
 ## The problem
 
-Customer support is the first place AI agents are expected to do real
-work, not just answer questions: look up an order, issue a refund,
-cancel a subscription — and know when to hand off to a human. The
-employers on uiuxjobsboard.com (571 active jobs, extraction of
-3 December 2026; 9 postings opened in detail) ask for exactly that
-kind of end-to-end ownership in **9/9** postings, AI in **8/9** — AI
-now appears in job titles themselves (AI Product Designer, Agentic
-UX Designer, Conversational AI) — design systems in **6/9**,
-prototyping in **7/9**, and measurable outcomes in **6/9**. The newest
-specific demands are voice / conversational AI and generative UI.
-Flutter appears in **0** jobs on the board. This project is the direct
-answer: an AI-native agentic product, designed and built end to end,
-with the outcomes measured instead of asserted.
+Customer support is the first place software agents are expected to
+do real work, not just answer questions: look up an order, issue a
+refund, cancel a subscription — and know when to hand off to a human.
+The hard part for a team adopting one is trust: seeing why an answer
+was given, stopping a refund before it happens, and measuring whether
+the agent actually helps. Vexia is a demo of the workspace around such
+an agent — trace, citations, approval gate, handoff, analytics, and
+experiments — with a deterministic scripted engine standing in for the
+model, so every behaviour is reproducible and every number is computed
+rather than asserted.
 
 ## Discovery
 
@@ -45,9 +44,12 @@ The design decisions that followed from that research:
    chatbot.** The product is the workspace where procedures live, are
    tested, and are measured.
 2. **Procedures in plain language are a product feature.** Playbooks
-   are written, versioned, and dry-run in a simulator that shows the
-   trace before anything goes live — CX teams own the logic,
-   engineers own the guardrails.
+   are written, versioned, and dry-run in a simulator. In this demo
+   they are a documentation and simulation surface only: the scripted
+   engine does not read them, so they do not change any answer, and
+   edits are not persisted across a reload. An engine that compiles
+   playbooks into behaviour is the intended next step, not something
+   Vexia ships.
 3. **Traceability is the product.** Every answer shows its reasoning
    steps, the tools it used, its sources, and "Why this answer".
 4. **Approval gates before mutating actions.** A refund above the
@@ -66,10 +68,10 @@ Five phases, each verified before the next started (see
 | Phase | What landed |
 | --- | --- |
 | 1 — Research, plan, tokens, scaffold | Design tokens, the text wordmark in Press Start 2P, Vite + React + TypeScript + Tailwind scaffold, agent workspace slice with a deterministic demo engine (grounded answers, citations, refusal, trace, handoff). |
-| 2 — Design system, data layer, playbooks | Component library (Button, Input, Badge, Table, Modal, Toast, Tabs, Progress, Card), typed data-provider interface, Playbooks with create/edit/version and a dry-run simulator, Vitest + Testing Library, axe baseline. |
+| 2 — Design system, data layer, playbooks | Component library (Button, Input, Badge, Table, Modal, Toast, Tabs, Card; an unused Progress bar was later removed), typed data-provider interface, Playbooks with create/edit/version and a dry-run simulator, Vitest + Testing Library, axe baseline. |
 | 3 — Voice, generative UI, supervisor + workers, approval | Web Speech voice input/output with a graceful fallback, generative UI (an order card with a Refund action rendered inline), supervisor + specialised workers with restricted tools, human approval gate with pause/resume, checkpointed state across reloads, pluggable model layer (local demo engine by default, remote engine behind an env key that is never committed). |
 | 4 — Analytics, conversations, experiments, settings | Analytics computed from the demo sample, conversation history with trace replay, Agent Assist co-pilot, deterministic A/B experiments, settings wired into the workers (refund auto-approval limit, escalation rules). |
-| 5 — Polyglot, E2E, audit, publish | Seven languages, each ≥30% bigger than the same language in Vantage, plus C and Zig as new languages — all genuinely used (Rust CLI, Go API, C++ ranking, Python seeding/evaluation, SQL schema verified against live PostgreSQL, C guardrail evaluator, Zig trace inspector). Playwright E2E 38/38, Lighthouse 96–100, real-browser WCAG audit 0 violations, case study, publish. |
+| 5 — Polyglot, E2E, audit, publish | Seven languages besides TypeScript, including C and Zig — all genuinely used (Rust CLI, Go API, C++ ranking, Python seeding/evaluation, SQL schema verified against live PostgreSQL, C guardrail evaluator, Zig trace inspector). Playwright E2E 40/40, Lighthouse 100 (latest run), real-browser WCAG audit 0 violations, case study, publish. |
 
 The agent's knowledge is three real articles — Refund policy,
 Order tracking, Cancelling a subscription — and three playbooks
@@ -105,31 +107,33 @@ the demo declares a winner it has not earned.
 
 ### Quality
 
-- **Unit tests:** 214 / 214 passing (Phases 1–4); coverage
-  **98.75% statements** on the agent layer, 98.63% on the data
-  layer — the remaining gaps are unreachable defensive branches.
+- **Unit tests:** 264 / 264 passing (current tree); coverage
+  **98.91% statements** and 96.32% branches over `src/agent` +
+  `src/data` (UI components and pages are outside the coverage scope).
 - **Accessibility:** 0 axe violations on every page in the jsdom
   baseline, and 0 violations in the real-browser audit (see
   `docs/A11Y.md`).
-- **End-to-end:** **38 / 38** Playwright scenarios passing —
+- **End-to-end:** **40 / 40** Playwright scenarios passing —
   agent chat with citations and trace, the approval gate (approve /
-  reject / partial refund / already-refunded refusal), voice
+  reject / partial refund / already-refunded refusal), handoff →
+  reload → New conversation, 5-digit order IDs never remapped, voice
   fallback, checkpoint persistence across reload, settings honoured
   by the workers, conversation replay, co-pilot accept-and-send,
   playbook dry-run, analytics CSV export (exactly the 30 rows the
   page summarises), and experiments.
 - **Lighthouse (production build, 4 Dec 2026):** Agent page
-  **96 / 100 / 100 / 100**, Analytics page **97 / 100 / 100 / 100**
-  (Performance / Accessibility / Best practices / SEO). SEO reached
-  100 after adding a one-line `public/robots.txt`.
-- **Polyglot (all ≥30% bigger than Vantage, verified by byte
-  count):** Rust **115,612** (target 68,500), Go **59,945** (47,900),
-  Python **69,441** including tests (40,600), C++ **38,184**
-  including headers (19,500), SQL **30,939** (13,900) — plus new
-  languages C **50,783** and Zig **34,925**. Test totals:
-  Rust 79, Go 38, Python 54, C++ 36, C 63, Zig 15 — all passing.
+  **100 / 100 / 100 / 100**, Analytics page **100 / 100 / 100 / 100**
+  (Performance / Accessibility / Best practices / SEO; latest run, see
+  `docs/LIGHTHOUSE.md` — performance varies a few points run to run).
+  SEO reached 100 after adding a one-line `public/robots.txt`.
+- **Polyglot (byte counts of the tracked sources):** Rust
+  **115,610**, Go **59,945**, Python **75,866** including tests,
+  C++ **38,184** including headers, SQL **31,576**, C
+  **50,783**, and Zig **38,348**. Test totals: Rust 79, Go 38,
+  Python 58, C++ 36, C 63, Zig 15 (plus the Zig CLI built and run
+  on both example traces) — all passing.
   The SQL schema loads into live PostgreSQL 16 and its
-  `analytics_summary` view reproduces the exact same numbers as the
+  `vexia.analytics_summary` view reproduces the exact same numbers as the
   web app (30 turns, 0.8000 / 0.9000 / 0.2000 / 0.9000, median
   1,200 ms).
 
@@ -143,16 +147,20 @@ the demo declares a winner it has not earned.
    mutating action, letting a human edit the amount (partial refunds
    allowed), and re-checking guardrails at execution time turned the
    riskiest feature into the most demonstrable one.
-3. **Dry-run before live.** Letting a playbook author see the exact
-   trace a procedure would produce — before it touches a customer —
-   is what makes plain-language procedures safe to ship.
+3. **Dry-run before live.** Letting a playbook author preview what a
+   procedure would trigger before it touches a customer is what would
+   make plain-language procedures safe to ship. Vexia's dry-run is a
+   preview of that idea: it maps step wording to tools by keyword and
+   shows the scripted engine's answer, which playbooks do not alter.
 4. **Honest metrics beat flattering ones.** Reporting "no clear
    winner" on a small experiment sample and counting refusals as
    designed behaviour keeps the analytics credible.
 5. **Clean-room is slower, and worth it.** Every line was written
    from scratch; the architecture was studied, the code was not
-   copied. The result is 100% owned, MIT-licensed, and free of
-   inherited licence problems.
+   copied. The code is MIT-licensed. The one third-party asset is the
+   Press Start 2P font, redistributed unmodified under the SIL Open
+   Font License 1.1 (notice and licence text in
+   `public/fonts/OFL.txt`, also listed in `LICENSE`).
 
 ## Stack
 

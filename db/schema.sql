@@ -14,24 +14,33 @@
 -- 1,200 ms are all computed from turn_records, so the database can
 -- never disagree with the web analytics page about the same rows.
 --
--- Load it:
+-- Load it into a DEDICATED, throwaway database:
 --
 --   createdb vexia
---   psql -d vexia -f db/schema.sql
---   psql -d vexia -c 'SELECT * FROM analytics_summary;'
+--   psql -v ON_ERROR_STOP=1 -d vexia -f db/schema.sql
+--   psql -d vexia -c 'SELECT * FROM vexia.analytics_summary;'
 --
--- The script is idempotent for a fresh database: it drops the
--- Vexia tables first (CASCADE), so re-running it on the same
--- database rebuilds the demo data instead of failing on duplicate
--- keys. It never touches any other schema.
+-- WARNING — this script DROPS TABLES. Everything it creates lives in
+-- its own PostgreSQL schema named "vexia" (search_path is set to it
+-- for this transaction only), and every DROP ... CASCADE below runs
+-- inside that schema: re-running the script rebuilds the demo data
+-- instead of failing on duplicate keys. Tables with the same generic
+-- names in other schemas (say public.orders, public.customers) are
+-- not touched — but any existing "vexia" schema's tables of these
+-- names ARE dropped, along with everything that depends on them. Never
+-- point it at a database whose "vexia" schema holds real data.
 --
 -- SPDX-License-Identifier: MIT
 -- Copyright (c) 2026 Ali Berrehail
 
 BEGIN;
 
+-- Every object goes into the "vexia" schema; SET LOCAL ends at COMMIT.
+CREATE SCHEMA IF NOT EXISTS vexia;
+SET LOCAL search_path TO vexia;
+
 -- ---------------------------------------------------------------------------
--- Clean slate (Vexia tables only).
+-- Clean slate (Vexia tables in the vexia schema only).
 -- ---------------------------------------------------------------------------
 
 DROP TABLE IF EXISTS trace_steps CASCADE;
@@ -584,11 +593,11 @@ INSERT INTO turn_records (
 COMMIT;
 
 -- Verification queries (run after loading):
---   SELECT * FROM analytics_summary;
+--   SELECT * FROM vexia.analytics_summary;
 --     -> 30 | 6 | 0.8000 | 0.9000 | 0.2000 | 0.9000 | 1200
---   SELECT * FROM analytics_per_worker;
+--   SELECT * FROM vexia.analytics_per_worker;
 --     -> refund 8, tracking 10, subscription 6, escalation 3, fallback 3
---   SELECT * FROM analytics_per_day;
+--   SELECT * FROM vexia.analytics_per_day;
 --     -> 7 days: 4, 4, 4, 4, 5, 4, 5 turns
---   SELECT count(*) FROM messages;    -> 8
---   SELECT count(*) FROM trace_steps; -> 18
+--   SELECT count(*) FROM vexia.messages;    -> 8
+--   SELECT count(*) FROM vexia.trace_steps; -> 18

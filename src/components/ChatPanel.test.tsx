@@ -180,4 +180,94 @@ describe('ChatPanel — Phase 3', () => {
     const results = await axe.run(container)
     expect(results.violations).toEqual([])
   })
+
+  it('a handoff survives a reload, and New conversation unlocks the chat', async () => {
+    const { unmount } = render(<ChatPanel />)
+    await userEvent.click(screen.getByRole('button', { name: 'Talk to a human' }))
+    expect(await screen.findByText(/This conversation was marked for a human handoff/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Message the agent')).toBeDisabled()
+    unmount()
+    render(<ChatPanel />)
+    expect(screen.getByLabelText('Message the agent')).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    expect(screen.getByLabelText('Message the agent')).toBeEnabled()
+    expect(screen.queryByText(/This conversation was marked for a human handoff/)).toBeNull()
+    expect(JSON.parse(window.localStorage.getItem('vexia.chat.checkpoint.v1')!).escalated).toBe(false)
+  })
+
+  it('"agent" alone does not hand the conversation off', async () => {
+    render(<ChatPanel />)
+    await sendMessage('Is this agent any good?')
+    expect(await screen.findByText(/I do not have workspace data on that/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Message the agent')).toBeEnabled()
+  })
+
+  it('New conversation also resets refunded orders', async () => {
+    render(<ChatPanel />)
+    await sendMessage('Refund order ORD-1042')
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await screen.findByText(/Refund approved/)
+    expect(demoStore.orders.getOne('ORD-1042')!.status).toBe('refunded')
+    await userEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    expect(demoStore.orders.getOne('ORD-1042')!.status).toBe('shipped')
+    expect(screen.queryByText(/Refund approved/)).toBeNull()
+  })
+
+  it('shows a partial refund on the order card and offers the rest', async () => {
+    render(<ChatPanel />)
+    await sendMessage('Refund order ORD-1042')
+    await screen.findByText('Approval required')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit amount' }))
+    const input = screen.getByLabelText('Refund amount (USD)')
+    await userEvent.clear(input)
+    await userEvent.type(input, '50.00')
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(await screen.findByText(/\$79\.00 of the order remains refundable/)).toBeInTheDocument()
+    expect(screen.getByText('Refunded so far')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refund $79.00' })).toBeEnabled()
+  })
+
+  it('discards a corrupt checkpoint instead of crashing', () => {
+    window.localStorage.setItem(
+      'vexia.chat.checkpoint.v1',
+      JSON.stringify({
+        version: 1,
+        messages: [{ id: 'x', role: 'agent', text: 'bad', turn: { trace: [null] } }],
+        pendingAction: null,
+        escalated: false,
+        executedActions: [],
+      }),
+    )
+    render(<ChatPanel />)
+    expect(screen.getByText(/Hi Maya/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Message the agent')).toBeEnabled()
+  })
+
+  it('tells the user when the conversation cannot be saved', async () => {
+    const realSetItem = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    try {
+      render(<ChatPanel />)
+      expect(await screen.findByText(/not saving the conversation/)).toBeInTheDocument()
+    } finally {
+      Storage.prototype.setItem = realSetItem
+    }
+  })
+
+  it('disables input while a remote turn is in flight', async () => {
+    vi.stubEnv('VITE_VEXIA_MODEL_PROVIDER', 'remote')
+    vi.stubEnv('VITE_VEXIA_MODEL_API_KEY', 'test-key-123')
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => {})))
+    try {
+      render(<ChatPanel />)
+      await sendMessage('Hello there')
+      expect(await screen.findByText('The agent is answering…')).toBeInTheDocument()
+      expect(screen.getByLabelText('Message the agent')).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Where is order ORD-1042?' })).toBeDisabled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

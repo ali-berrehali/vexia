@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearCheckpoint, loadCheckpoint, saveCheckpoint, type ChatCheckpoint } from './checkpoints'
+import { clearCheckpoint, loadCheckpoint, MAX_STORED_MESSAGES, saveCheckpoint, type ChatCheckpoint } from './checkpoints'
 import { createRefundAction } from './approval'
 import { demoStore, resetDemoStore } from '../data/store'
 
@@ -67,5 +67,56 @@ describe('checkpoints', () => {
     expect(loadCheckpoint()).not.toBeNull()
     clearCheckpoint()
     expect(loadCheckpoint()).toBeNull()
+  })
+
+  it('discards a checkpoint whose turn has a malformed trace step', () => {
+    window.localStorage.setItem(
+      'vexia.chat.checkpoint.v1',
+      JSON.stringify({
+        ...CHECKPOINT,
+        messages: [
+          {
+            id: 'm-2',
+            role: 'agent',
+            text: 'x',
+            turn: { answer: 'x', grounded: true, citations: [], trace: [null], tools: [], explanation: 'e', escalated: false, worker: 'tracking' },
+          },
+        ],
+      }),
+    )
+    expect(loadCheckpoint()).toBeNull()
+  })
+
+  it('discards a checkpoint whose message text is an object', () => {
+    window.localStorage.setItem(
+      'vexia.chat.checkpoint.v1',
+      JSON.stringify({ ...CHECKPOINT, messages: [{ id: 'm', role: 'user', text: { a: 1 } }] }),
+    )
+    expect(loadCheckpoint()).toBeNull()
+  })
+
+  it('discards a checkpoint with a malformed executed action', () => {
+    window.localStorage.setItem('vexia.chat.checkpoint.v1', JSON.stringify({ ...CHECKPOINT, executedActions: [{ kind: 'refund' }] }))
+    expect(loadCheckpoint()).toBeNull()
+  })
+
+  it('keeps only the most recent messages', () => {
+    const messages = Array.from({ length: MAX_STORED_MESSAGES + 25 }, (_, i) => ({ id: `m-${i}`, role: 'user' as const, text: `msg ${i}` }))
+    expect(saveCheckpoint({ ...CHECKPOINT, messages })).toBe(true)
+    const loaded = loadCheckpoint()!
+    expect(loaded.messages).toHaveLength(MAX_STORED_MESSAGES)
+    expect(loaded.messages[0].id).toBe('m-25')
+  })
+
+  it('reports a failed write instead of hiding it', () => {
+    const realSetItem = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    try {
+      expect(saveCheckpoint(CHECKPOINT)).toBe(false)
+    } finally {
+      Storage.prototype.setItem = realSetItem
+    }
   })
 })

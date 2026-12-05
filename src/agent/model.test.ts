@@ -144,4 +144,48 @@ describe('model layer', () => {
     const engine = new RemoteModelEngine({ baseUrl: 'https://model.example.test', apiKey: 'test-key-123', model: 'm' })
     await expect(engine.generate('Hello')).rejects.toThrow('could not be reached')
   })
+
+  it('the remote engine rejects malformed array elements (null step, object label)', async () => {
+    const engine = new RemoteModelEngine({ baseUrl: 'https://model.example.test', apiKey: 'test-key-123', model: 'm' })
+    for (const payload of [
+      { ...VALID_REMOTE_TURN, trace: [null] },
+      { ...VALID_REMOTE_TURN, trace: [{ kind: 'intent', label: { text: 'x' }, detail: 'd' }] },
+      { ...VALID_REMOTE_TURN, citations: [{ id: 'KB-1', kind: 'nope', title: 't' }] },
+    ]) {
+      vi.stubGlobal('fetch', mockFetch({ ok: true, status: 200, json: payload }))
+      await expect(engine.generate('Hello')).rejects.toThrow('cannot use')
+    }
+  })
+
+  it('the remote engine gives up after its timeout instead of hanging', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+          }),
+      ),
+    )
+    const engine = new RemoteModelEngine({ baseUrl: 'https://model.example.test', apiKey: 'k', model: 'm', timeoutMs: 20 })
+    await expect(engine.generate('Hello')).rejects.toThrow('did not answer within')
+  })
+
+  it('the remote engine reports a timeout while reading the body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((_url: string, init: RequestInit) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            new Promise((_resolve, reject) => {
+              init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+            }),
+        }),
+      ),
+    )
+    const engine = new RemoteModelEngine({ baseUrl: 'https://model.example.test', apiKey: 'k', model: 'm', timeoutMs: 20 })
+    await expect(engine.generate('Hello')).rejects.toThrow('did not answer within')
+  })
 })

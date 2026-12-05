@@ -122,6 +122,12 @@ export interface Customer {
   name: string
   email: string
   plan: string
+  /**
+   * Set once an approved cancellation has run: the plan keeps working
+   * until the end of the billing period, then ends. A further
+   * cancellation is refused.
+   */
+  subscriptionCancelled?: boolean
 }
 
 export interface Order {
@@ -131,6 +137,13 @@ export interface Order {
   amountCents: number
   status: 'shipped' | 'processing' | 'delivered' | 'refunded'
   tracking: string
+  /**
+   * Refunds already paid out on this order (one entry per executed
+   * refund action). A partial refund leaves the status alone and the
+   * remainder still refundable; the status flips to 'refunded' only
+   * once the refunds add up to the full amount.
+   */
+  refunds?: Array<{ actionId: string; amountCents: number }>
 }
 
 export type PlaybookStatus = 'draft' | 'live'

@@ -122,3 +122,14 @@ export function resetDemoStore(): DemoStore {
   demoStore = createDemoStore()
   return demoStore
 }
+
+/**
+ * Reset only the order and customer records back to the seed data — the
+ * records a conversation's approved actions are allowed to change.
+ * Used by the chat's "New conversation" control; any playbook edits
+ * made during the session are left alone.
+ */
+export function resetDemoRecords(): void {
+  demoStore.orders = new InMemoryProvider<Order>(orders, 'ORD')
+  demoStore.customers = new InMemoryProvider<Customer>(customers, 'CUS')
+}

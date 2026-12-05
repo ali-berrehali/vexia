@@ -1,14 +1,16 @@
-# Vexia CI — lint, build, unit tests. Runs on every push and pull request.
+# Vexia CI — every check the README and the skill's verify.sh claim.
+# Runs on every push to any branch, on every pull request, and on
+# demand, so the exact commit a buyer receives is the one CI checked.
 name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   web:
+    name: Web — lint, build, unit + coverage, E2E
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,4 +21,98 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npm test
+      # Unit tests with the coverage thresholds from vitest.config.ts.
+      - run: npm run test:coverage
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+
+  go:
+    name: Go — server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - run: go vet ./...
+        working-directory: server
+      - run: go test ./...
+        working-directory: server
+
+  rust:
+    name: Rust — cli
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo test
+        working-directory: cli
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: cli
+
+  python:
+    name: Python — seed + evaluation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytest
+      - run: pytest scripts/
+      # Generated JSON copies and the SQL seed rows match the TS sources.
+      - run: python3 scripts/seed.py --check
+
+  c-cpp:
+    name: C guardrails + C++ ranking
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make -C c test
+      - run: make -C cpp test
+
+  zig:
+    name: Zig — trace inspector (pinned 0.15.2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+      # Library tests, plus building vexia-trace and running it on both
+      # example traces (see zig/build.zig).
+      - run: zig build test --summary all
+        working-directory: zig
+
+  sql:
+    name: SQL — schema on PostgreSQL 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        # A throwaway CI database that needs no credential (trust auth),
+        # so no credential appears anywhere in the repository.
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: vexia
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: vexia
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -f db/schema.sql
+      - name: analytics_summary matches the web app's numbers
+        run: |
+          row=$(psql -At -c "select * from vexia.analytics_summary")
+          echo "$row"
+          test "$row" = "30|6|0.8000|0.9000|0.2000|0.9000|1200"

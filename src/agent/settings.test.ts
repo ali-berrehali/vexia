@@ -82,4 +82,17 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull()
   })
+
+  it('saveSettings says whether the write landed', () => {
+    expect(saveSettings({ ...DEFAULT_SETTINGS })).toBe(true)
+    const realSetItem = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    try {
+      expect(saveSettings({ ...DEFAULT_SETTINGS })).toBe(false)
+    } finally {
+      Storage.prototype.setItem = realSetItem
+    }
+  })
 })

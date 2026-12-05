@@ -1,4 +1,5 @@
 import type { ChatMessage, PendingAction } from './types'
+import { isChatMessage, isPendingAction, isRecord } from './validate'
 
 /**
  * Checkpoints (Phase 3). The conversation state — messages, the
@@ -11,7 +12,14 @@ import type { ChatMessage, PendingAction } from './types'
  *
  * Nothing sensitive is stored here: the checkpoint holds only the
  * demo conversation and demo order ids. Corrupt or foreign data is
- * ignored, never trusted.
+ * ignored, never trusted: every message, turn, trace step, citation,
+ * tool call and action is shape-checked (src/agent/validate.ts), and
+ * a checkpoint holding any bad record is thrown away whole.
+ *
+ * At most the newest MAX_STORED_MESSAGES messages are kept, so the
+ * checkpoint cannot grow without limit. `saveCheckpoint` reports
+ * whether the write landed, so the chat can tell the user when
+ * persistence has stopped (storage full, private mode).
  */
 
 export interface ChatCheckpoint {
@@ -22,26 +30,40 @@ export interface ChatCheckpoint {
   executedActions: PendingAction[]
 }
 
-const CHECKPOINT_KEY = 'vexia.chat.checkpoint.v1'
+export const CHECKPOINT_KEY = 'vexia.chat.checkpoint.v1'
 
-export function saveCheckpoint(checkpoint: ChatCheckpoint): void {
+/** The checkpoint keeps at most this many (newest) messages. */
+export const MAX_STORED_MESSAGES = 200
+
+/**
+ * Save the checkpoint. Returns false when storage is unavailable
+ * (private mode, quota): the chat keeps working in memory, but the
+ * caller should tell the user the conversation will not survive a
+ * reload.
+ */
+export function saveCheckpoint(checkpoint: ChatCheckpoint): boolean {
+  const trimmed: ChatCheckpoint =
+    checkpoint.messages.length > MAX_STORED_MESSAGES
+      ? { ...checkpoint, messages: checkpoint.messages.slice(-MAX_STORED_MESSAGES) }
+      : checkpoint
   try {
-    window.localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(checkpoint))
+    window.localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(trimmed))
+    return true
   } catch {
-    // Storage can be unavailable (private mode, quota) — the chat
-    // still works in memory; persistence is best-effort.
+    return false
   }
 }
 
 function isCheckpoint(value: unknown): value is ChatCheckpoint {
-  if (typeof value !== 'object' || value === null) return false
-  const candidate = value as Record<string, unknown>
+  if (!isRecord(value)) return false
   return (
-    candidate.version === 1 &&
-    Array.isArray(candidate.messages) &&
-    (candidate.pendingAction === null || typeof candidate.pendingAction === 'object') &&
-    typeof candidate.escalated === 'boolean' &&
-    Array.isArray(candidate.executedActions)
+    value.version === 1 &&
+    Array.isArray(value.messages) &&
+    value.messages.every((message) => isChatMessage(message)) &&
+    (value.pendingAction === null || isPendingAction(value.pendingAction)) &&
+    typeof value.escalated === 'boolean' &&
+    Array.isArray(value.executedActions) &&
+    value.executedActions.every((action) => isPendingAction(action))
   )
 }
 
@@ -56,6 +78,7 @@ export function loadCheckpoint(): ChatCheckpoint | null {
   }
 }
 
+/** Forget the saved conversation (the chat's "New conversation" control). */
 export function clearCheckpoint(): void {
   try {
     window.localStorage.removeItem(CHECKPOINT_KEY)

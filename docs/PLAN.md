@@ -20,15 +20,12 @@ in the app UI (`src/components/Wordmark.tsx`), loaded from
 title is plain text. **No banner image anywhere in this project.**
 The wordmark renders **VEXIA**.
 
-## Language targets (standing rule)
+## Language scope
 
-Each polyglot language must end up at least **+30% bigger** than in
-Vantage (Vantage bytes, verified via the GitHub languages API):
-Rust 52,640 → **≥ 68,500**; Go 36,827 → **≥ 47,900**; Python 31,206 →
-**≥ 40,600**; C++ 14,966 → **≥ 19,500**; SQL 10,659 → **≥ 13,900**.
-Plus the **hardest languages added**: **C** and **Zig** as new
-languages, sizeable real code. The polyglot step runs in Phase 5,
-after the core phases (same order as Vantage).
+Seven languages besides TypeScript, each doing a real job on the same
+demo data: Rust, Go, Python, C++, SQL, plus **C** and **Zig** as the
+two systems languages. The polyglot step runs in Phase 5, after the
+core phases.
 
 ## Phase 1 — Research, plan, tokens, scaffold, agent slice (DONE, this run)
 
@@ -40,13 +37,14 @@ after the core phases (same order as Vantage).
   (read-only), analytics + settings placeholders.
 
 Done when: `npm run build` passes, `npm run lint` is 0, the preview
-serves HTTP 200, zero Arabic, zero references to the old username, the wordmark renders
-in Press Start 2P, and the font file is served locally (no hotlink).
+serves HTTP 200, the wordmark renders in Press Start 2P, and the font
+file is served locally (no hotlink).
 
 ## Phase 2 — Design-system components, data layer, playbooks, tests (DONE, 3 Dec 2026)
 
 - Component library (Button, Input, Badge, Table, Modal, Toast, Tabs,
   Progress, Card) — each keyboard-accessible with documented usage.
+  (Progress was removed later because no page used it.)
 - Typed data-provider interface replacing the demo dataset; providers
   for conversations, customers, orders, articles, playbooks.
 - Playbooks: create/edit/version/test a procedure, with a dry-run
@@ -127,7 +125,8 @@ tests + axe clean.
   thresholds (refund limit, escalation rules).
 
 Done 3 Dec 2026, verified: `npm run build` passes (65 modules),
-`npm run lint` 0 warnings/errors, `npm test` 214/214 pass,
+`npm run lint` 0 warnings/errors, `npm test` 214/214 pass (the
+count at the end of Phase 4; see Phase 5 for the current total),
 `npm run test:coverage` — **98.75% statements, 95.37% branches,
 100% functions, 100% lines** on src/agent (98.63% statements on
 src/data; Phase 3 was 98.93% statements on agent+data — no
@@ -163,43 +162,45 @@ winner/loser honestly, tests + axe clean.
   conversations/tools), C++ (retrieval/ranking math), Python (seed
   generator + evaluation harness), SQL (schema for conversations,
   traces, playbooks), **C** (native guardrail/policy evaluator),
-  **Zig** (CLI tool) — each at least +30% over Vantage, each tested,
-  documented, and genuinely used.
-- Playwright E2E (sign-in → ask → trace → escalate → export),
-  Lighthouse ≥90, WCAG 2.2 AA browser audit.
-- Portfolio case study with measurable outcomes; README rework
-  (long, elegant, emoji-rich description); publish to GitHub under
-  the approved name.
+  **Zig** (CLI tool) — each tested, documented, and genuinely used.
+- Playwright E2E (ask → trace → approve/reject → escalate → reset →
+  CSV export; Vexia has no sign-in), Lighthouse ≥90, WCAG 2.2 AA
+  browser audit.
+- Case study with measurable outcomes (`docs/CASE_STUDY.md`) and a
+  README that states plainly what the scripted engine does and does
+  not do.
 
-Done 4 Dec 2026, verified: **polyglot byte counts (all ≥+30% over
-Vantage)** — Rust 115,612 (target 68,500), Go 59,945 (47,900),
-Python 69,441 incl. tests (40,600), C++ 38,184 incl. headers
-(19,500), SQL 30,939 (13,900), plus new languages C 50,783 and Zig
-34,925. Tests: Rust 79/79, Go 38/38, Python 54/54, C++ 36/36, C
-63/63, Zig 15/15 — all passing, run again by the coordinator.
+Done 4 Dec 2026, verified: **polyglot byte counts** (current tree,
+`git ls-files … | xargs cat | wc -c`) — Rust 115,610, Go 59,945,
+Python 75,866 incl. tests, C++ 38,184 incl. headers, SQL
+31,576, C 50,783, Zig 38,348. Tests: Rust 79/79, Go 38/38,
+Python 58/58, C++ 36/36, C 63/63, Zig 15/15 (plus the
+`vexia-trace` CLI built and run on both example traces) — all
+passing.
 Ranking scores agree across Rust/Go/C++ (e.g. "refund policy" →
 KB-1, 7.67). SQL verified in live PostgreSQL 16 (database `vexia`):
-`analytics_summary` reproduces the web app exactly (30 turns,
+`vexia.analytics_summary` reproduces the web app exactly (30 turns,
 0.8000 / 0.9000 / 0.2000 / 0.9000, median 1,200 ms); schema reload
 is idempotent. Real bugs found and fixed during the polyglot step:
 `updated_at` vs `updatedAt` key mismatch (silent recency default),
 C++ dangling reference in the JSON reader, SQL drop list missing
 `playbook_version_steps`, Python shared-list mutation across tests,
-two wrong Rust tests. Toolchains installed in the VM: Go 1.22.2
-(`/usr/local/go`), Zig 0.17.1 (`/opt/zig`), PostgreSQL 16, pytest
-9.2.0. **E2E: 38/38 Playwright scenarios pass** (30 real flows +
-8 axe checks). **Lighthouse (production build, 4 Dec 2026):**
-Agent 96/100/100/100, Analytics 97/100/100/100 — SEO reached 100
-after adding `public/robots.txt` (first run was 91 on the missing
+two wrong Rust tests. Toolchains used: Go 1.22, Rust stable, Zig
+0.15.2, PostgreSQL 16, Python 3.12 + pytest. **E2E: 40/40
+Playwright scenarios pass** (32 real flows + 8 axe checks).
+**Lighthouse (production build, 4 Dec 2026):** Agent 100 / 100 / 100 / 100,
+Analytics 100 / 100 / 100 / 100 (see `docs/LIGHTHOUSE.md`) — SEO reached
+100 after adding `public/robots.txt` (first run was 91 on the missing
 robots file). **Browser WCAG audit: 0 violations** — the first run
 found 6 real ones (violet/rose/amber contrast, 2 label-in-name
 issues), all fixed in `src/` (see `docs/A11Y.md`). Unit tests
-214/214, coverage 98.73% statements (agent 98.75% — no regression
-from Phase 4). Case study `docs/CASE_STUDY.md` published with the
+264/264, coverage 98.91% statements over `src/agent` +
+`src/data`. Case study `docs/CASE_STUDY.md` published with the
 measured outcomes; README reworked (long, emoji-rich, plain-text
-title); CI workflow `.github/workflows/ci.yml` added (lint + build
-+ unit tests).
+title); CI workflow `.github/workflows/ci.yml` is configured to run
+on every branch and pull request: lint, build, unit tests with coverage, Playwright
+E2E, Go, Rust (+ clippy), Python (+ `seed.py --check`), C, C++, Zig
+0.15.2, and the SQL schema on PostgreSQL 16.
 
-Done when: all language targets met and verified via the GitHub
-languages API, E2E green, Lighthouse ≥90, axe 0 violations in a real
+Done when: every language module is tested and used, E2E green, Lighthouse ≥90, axe 0 violations in a real
 browser, case study published, repo live.

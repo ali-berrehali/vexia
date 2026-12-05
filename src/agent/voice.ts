@@ -3,10 +3,13 @@
  * APIs — SpeechRecognition for input, speechSynthesis for output.
  * Every function degrades honestly: when the browser has no speech
  * support it returns `null` / `false` instead of throwing, and the UI
- * shows a disabled Voice button with an explanation. No audio is
- * recorded or sent anywhere by this code; recognition and synthesis
- * run in the browser. Tests mock the browser APIs — they never need a
- * real microphone.
+ * shows a disabled Voice button with an explanation. Vexia itself
+ * never keeps audio and never sends it to any Vexia server. The
+ * recognition itself is performed by the browser's speech engine, and
+ * some browsers (Chrome, for example) send the audio up to the
+ * vendor's cloud service for transcription, so whether audio leaves
+ * the device is up to the browser in use. Tests mock the browser APIs
+ * — they never need a real microphone.
  */
 
 export interface SpeechRecognitionResultLike {

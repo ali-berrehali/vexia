@@ -5,7 +5,9 @@ import {
   createCancelAction,
   createRefundAction,
   executeAction,
+  refundedCents,
   rejectionMessage,
+  remainingRefundCents,
 } from './approval'
 
 describe('approval gate', () => {
@@ -111,12 +113,71 @@ describe('approval gate', () => {
     expect(demoStore.customers.getOne('CUS-101')!.plan).toBe('Growth')
   })
 
-  it('executes a partial (edited) refund amount', () => {
+  it('executes a partial (edited) refund amount and leaves the rest refundable', () => {
     const order = demoStore.orders.getOne('ORD-1042')!
     const result = executeAction(createRefundAction(order, 5000))
     expect(result.ok).toBe(true)
     expect(result.message).toContain('$50.00')
+    expect(result.message).toContain('$79.00 of the order remains refundable')
+    const after = demoStore.orders.getOne('ORD-1042')!
+    expect(after.status).toBe('shipped')
+    expect(refundedCents(after)).toBe(5000)
+    expect(remainingRefundCents(after)).toBe(7900)
+  })
+
+  it('refunds the remaining balance after a partial refund, then marks the order refunded', () => {
+    const order = demoStore.orders.getOne('ORD-1042')!
+    executeAction(createRefundAction(order, 5000))
+    const rest = createRefundAction(demoStore.orders.getOne('ORD-1042')!)
+    expect(rest.amountCents).toBe(7900)
+    const result = executeAction(rest)
+    expect(result.ok).toBe(true)
+    expect(result.message).not.toContain('remains refundable')
     expect(demoStore.orders.getOne('ORD-1042')!.status).toBe('refunded')
+    expect(remainingRefundCents(demoStore.orders.getOne('ORD-1042')!)).toBe(0)
+  })
+
+  it('refuses a refund larger than the remaining balance', () => {
+    const order = demoStore.orders.getOne('ORD-1042')!
+    executeAction(createRefundAction(order, 10000))
+    const tooMuch = executeAction(createRefundAction(order, 5000))
+    expect(tooMuch.ok).toBe(false)
+    expect(tooMuch.message).toContain('more than the $29.00 still refundable')
+    expect(refundedCents(demoStore.orders.getOne('ORD-1042')!)).toBe(10000)
+  })
+
+  it('never executes the same refund action twice', () => {
+    const order = demoStore.orders.getOne('ORD-1042')!
+    const action = createRefundAction(order, 1000)
+    expect(executeAction(action).ok).toBe(true)
+    const again = executeAction(action)
+    expect(again.ok).toBe(false)
+    expect(again.message).toContain('was not issued twice')
+    expect(refundedCents(demoStore.orders.getOne('ORD-1042')!)).toBe(1000)
+  })
+
+  it('records a cancellation and refuses a second one', () => {
+    const customer = demoStore.customers.getOne('CUS-101')!
+    expect(executeAction(createCancelAction(customer)).ok).toBe(true)
+    expect(demoStore.customers.getOne('CUS-101')!.subscriptionCancelled).toBe(true)
+    const again = executeAction(createCancelAction(customer))
+    expect(again.ok).toBe(false)
+    expect(again.message).toContain('already cancelled')
+  })
+
+  it('re-applies partial refunds and cancellations idempotently on restore', () => {
+    const order = demoStore.orders.getOne('ORD-1043')!
+    const customer = demoStore.customers.getOne('CUS-102')!
+    const actions = [
+      { ...createRefundAction(order, 4000), status: 'approved' as const },
+      { ...createCancelAction(customer), status: 'approved' as const },
+    ]
+    applyExecutedActions(actions)
+    applyExecutedActions(actions)
+    const after = demoStore.orders.getOne('ORD-1043')!
+    expect(refundedCents(after)).toBe(4000)
+    expect(after.status).not.toBe('refunded')
+    expect(demoStore.customers.getOne('CUS-102')!.subscriptionCancelled).toBe(true)
   })
 
   it('describes a rejection without changing anything', () => {

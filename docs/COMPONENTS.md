@@ -162,22 +162,6 @@ import Tabs from './components/ui/Tabs'
 
 Used in: `PlaybooksPage` (Playbooks / Dry-run simulator).
 
-## Progress — `src/components/ui/Progress.tsx`
-
-A labelled progressbar (`role="progressbar"` with
-`aria-valuenow`/`min`/`max`). The numeric value is always shown as
-text next to the bar, so the state reads without colour.
-
-Props: `value` (0–100), `label`.
-
-```tsx
-import Progress from './components/ui/Progress'
-
-<Progress value={86} label="Resolved by the agent" />
-```
-
-Not yet used on a page — ready for Analytics in Phase 4.
-
 ## Card — `src/components/ui/Card.tsx`
 
 A bordered surface grouping related content, with an optional
