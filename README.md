@@ -62,7 +62,7 @@ there; the full breakdown is this table.)
 | --- | --- | --- | --- |
 | 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,610 | 79 |
 | 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 | 38 |
-| 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 75,826 incl. tests | 58 |
+| 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 75,866 incl. tests | 58 |
 | ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers | 36 |
 | 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 31,576 | load + views (CI) |
 | 🔩 C `c/` | Native guardrail/policy evaluator — ALLOW / NEEDS_APPROVAL / REFUSE | 50,783 | 63 |
@@ -173,7 +173,7 @@ header. The font is loaded from
 `public/fonts/PressStart2P-Regular.ttf` with `@font-face` in
 `src/index.css`. The README title is plain text VEXIA: GitHub strips
 custom fonts from README text, so no banner image is used anywhere
-in this project. The tagline stays "AI-native agentic assistant".
+in this project.
 
 ## 🛠️ Stack
 

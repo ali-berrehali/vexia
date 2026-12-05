@@ -145,7 +145,7 @@ export const SEED_TRANSCRIPTS: Record<string, ChatMessage[]> = {
           },
         ],
         tools: [
-          { tool: 'escalate', args: { reason: 'customer request' }, result: 'Conversation queued for a human agent.' },
+          { tool: 'escalate', args: { reason: 'customer request' }, result: 'Conversation marked for a human handoff (demo: no support queue is connected).' },
         ],
         explanation: 'The customer explicitly asked for a human, so the agent escalated with the conversation history attached.',
         escalated: true,

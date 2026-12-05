@@ -166,13 +166,13 @@ winner/loser honestly, tests + axe clean.
 - Playwright E2E (ask → trace → approve/reject → escalate → reset →
   CSV export; Vexia has no sign-in), Lighthouse ≥90, WCAG 2.2 AA
   browser audit.
-- Portfolio case study with measurable outcomes; README rework
-  (long, elegant, emoji-rich description); publish to GitHub under
-  the approved name.
+- Case study with measurable outcomes (`docs/CASE_STUDY.md`) and a
+  README that states plainly what the scripted engine does and does
+  not do.
 
 Done 4 Dec 2026, verified: **polyglot byte counts** (current tree,
 `git ls-files … | xargs cat | wc -c`) — Rust 115,610, Go 59,945,
-Python 75,826 incl. tests, C++ 38,184 incl. headers, SQL
+Python 75,866 incl. tests, C++ 38,184 incl. headers, SQL
 31,576, C 50,783, Zig 38,348. Tests: Rust 79/79, Go 38/38,
 Python 58/58, C++ 36/36, C 63/63, Zig 15/15 (plus the
 `vexia-trace` CLI built and run on both example traces) — all

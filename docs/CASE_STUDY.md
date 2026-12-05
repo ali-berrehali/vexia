@@ -127,7 +127,7 @@ the demo declares a winner it has not earned.
   `docs/LIGHTHOUSE.md` — performance varies a few points run to run).
   SEO reached 100 after adding a one-line `public/robots.txt`.
 - **Polyglot (byte counts of the tracked sources):** Rust
-  **115,610**, Go **59,945**, Python **75,826** including tests,
+  **115,610**, Go **59,945**, Python **75,866** including tests,
   C++ **38,184** including headers, SQL **31,576**, C
   **50,783**, and Zig **38,348**. Test totals: Rust 79, Go 38,
   Python 58, C++ 36, C 63, Zig 15 (plus the Zig CLI built and run
