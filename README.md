@@ -1,5 +1,6 @@
 # VEXIA 🤖✨
 
+Available as a skill on Agensi: https://www.agensi.io/skills/vexia
 > **VEXIA — a scripted demo of a customer-support agent workspace.**
 > The brand is the text **VEXIA** in Press Start 2P — gold pixel
 > letters on a near-black field, real text, never an image.
