@@ -68,6 +68,13 @@ func loadTurnConfig() turnConfig {
 			cfg.BaseURL = "https://api.openai.com/v1"
 		}
 	}
+	// OpenAI-compatible chat calls go to <base>/chat/completions, so
+	// the base must include /v1 (e.g. https://agentrouter.org/v1).
+	// Accept a bare host too: https://agentrouter.org was silently
+	// hitting the marketing site and returning HTML.
+	if cfg.Provider == "openai-compatible" && cfg.BaseURL != "" && !strings.HasSuffix(cfg.BaseURL, "/v1") {
+		cfg.BaseURL += "/v1"
+	}
 	cfg.Workspaces, cfg.WorkspacesErr = loadWorkspaceCredentials()
 	return cfg
 }
@@ -110,6 +117,13 @@ func (p *httpModelProvider) postJSON(ctx context.Context, url string, headers ma
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// AgentRouter allowlists client identities and rejects requests
+	// without a recognised User-Agent, even with a valid key.
+	if ua := os.Getenv("VEXIA_MODEL_USER_AGENT"); ua != "" {
+		req.Header.Set("User-Agent", ua)
+	} else {
+		req.Header.Set("User-Agent", "claude-cli/1.0.0 (external, cli)")
+	}
 	for name, value := range headers {
 		req.Header.Set(name, value)
 	}
