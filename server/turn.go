@@ -36,6 +36,7 @@ type turnConfig struct {
 	RatePerMin    int
 	DataFile      string
 	Records       turnRecordStore
+	WorkspaceID   string
 	Workspaces    map[string]workspaceCredentials
 	WorkspaceData map[string]workspaceData
 	WorkspacesErr error
@@ -54,6 +55,7 @@ func loadTurnConfig() turnConfig {
 		CORSOrigin:    strings.TrimSpace(os.Getenv("VEXIA_CORS_ORIGIN")),
 		RatePerMin:    30,
 		DataFile:      strings.TrimSpace(os.Getenv("VEXIA_DATA_FILE")),
+		WorkspaceID:   strings.TrimSpace(os.Getenv("VEXIA_WORKSPACE_ID")),
 	}
 	if cfg.CORSOrigin == "" {
 		cfg.CORSOrigin = "http://localhost:5173"

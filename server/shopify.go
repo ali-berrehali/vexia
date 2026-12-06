@@ -30,7 +30,7 @@ func loadShopifyConfig() shopifyConfig {
 		APIVersion:  strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_API_VERSION")),
 	}
 	if cfg.APIVersion == "" {
-		cfg.APIVersion = "2026-01"
+		cfg.APIVersion = "2026-10"
 	}
 	return cfg
 }
@@ -71,11 +71,11 @@ func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceDat
   orders(first: 50, reverse: true) { nodes {
     id name displayFulfillmentStatus displayFinancialStatus
     totalPriceSet { shopMoney { amount } }
-    customer { id displayName email }
+    customer { id displayName defaultEmailAddress { emailAddress } }
     lineItems(first: 5) { nodes { title quantity } }
     fulfillments(first: 1) { trackingInfo { number } }
   } }
-  customers(first: 50) { nodes { id displayName email } }
+  customers(first: 50) { nodes { id displayName defaultEmailAddress { emailAddress } } }
   shop { shopPolicies { id title type body url } }
 }`
 	body, _ := json.Marshal(map[string]string{"query": query})
@@ -115,9 +115,11 @@ func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceDat
 						} `json:"shopMoney"`
 					} `json:"totalPriceSet"`
 					Customer *struct {
-						ID          string `json:"id"`
-						DisplayName string `json:"displayName"`
-						Email       string `json:"email"`
+						ID                  string `json:"id"`
+						DisplayName         string `json:"displayName"`
+						DefaultEmailAddress *struct {
+							EmailAddress string `json:"emailAddress"`
+						} `json:"defaultEmailAddress"`
 					} `json:"customer"`
 					LineItems struct {
 						Nodes []struct {
@@ -134,9 +136,11 @@ func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceDat
 			} `json:"orders"`
 			Customers struct {
 				Nodes []struct {
-					ID          string `json:"id"`
-					DisplayName string `json:"displayName"`
-					Email       string `json:"email"`
+					ID                  string `json:"id"`
+					DisplayName         string `json:"displayName"`
+					DefaultEmailAddress *struct {
+						EmailAddress string `json:"emailAddress"`
+					} `json:"defaultEmailAddress"`
 				} `json:"nodes"`
 			} `json:"customers"`
 			Shop struct {
@@ -156,7 +160,7 @@ func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceDat
 
 	customersByID := map[string]Customer{}
 	for _, customer := range decoded.Data.Customers.Nodes {
-		customersByID[customer.ID] = Customer{ID: customer.ID, Name: customer.DisplayName, Email: customer.Email, Plan: "Shopify"}
+		customersByID[customer.ID] = Customer{ID: customer.ID, Name: customer.DisplayName, Email: shopifyEmail(customer.DefaultEmailAddress), Plan: "Shopify"}
 	}
 	workspace := workspaceData{}
 	for _, order := range decoded.Data.Orders.Nodes {
@@ -166,7 +170,7 @@ func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceDat
 		if _, ok := customersByID[order.Customer.ID]; !ok {
 			customersByID[order.Customer.ID] = Customer{
 				ID: order.Customer.ID, Name: order.Customer.DisplayName,
-				Email: order.Customer.Email, Plan: "Shopify",
+				Email: shopifyEmail(order.Customer.DefaultEmailAddress), Plan: "Shopify",
 			}
 		}
 		amount, err := strconv.ParseFloat(order.TotalPriceSet.ShopMoney.Amount, 64)
@@ -225,4 +229,13 @@ func shopifyOrderStatus(financial, fulfillment string) string {
 	default:
 		return "processing"
 	}
+}
+
+func shopifyEmail(address *struct {
+	EmailAddress string `json:"emailAddress"`
+}) string {
+	if address == nil {
+		return ""
+	}
+	return address.EmailAddress
 }

@@ -220,13 +220,13 @@ func TestShopifyWorkspaceMapping(t *testing.T) {
 			t.Errorf("missing Shopify token")
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/1","name":"#1001","displayFulfillmentStatus":"FULFILLED","displayFinancialStatus":"PAID","totalPriceSet":{"shopMoney":{"amount":"49.90"}},"customer":{"id":"gid://shopify/Customer/1","displayName":"Real Customer","email":"real@example.com"},"lineItems":{"nodes":[{"title":"Shoes","quantity":1}]},"fulfillments":[{"trackingInfo":[{"number":"TRK-1"}]}]}]},"customers":{"nodes":[]},"shop":{"shopPolicies":[{"id":"gid://shopify/ShopPolicy/1","title":"Refund policy","type":"REFUND_POLICY","body":"30 days.","url":"https://example.myshopify.com/policies/refund-policy"}]}}}`))
+		_, _ = w.Write([]byte(`{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/1","name":"#1001","displayFulfillmentStatus":"FULFILLED","displayFinancialStatus":"PAID","totalPriceSet":{"shopMoney":{"amount":"49.90"}},"customer":{"id":"gid://shopify/Customer/1","displayName":"Real Customer","defaultEmailAddress":{"emailAddress":"real@example.com"}},"lineItems":{"nodes":[{"title":"Shoes","quantity":1}]},"fulfillments":[{"trackingInfo":[{"number":"TRK-1"}]}]}]},"customers":{"nodes":[]},"shop":{"shopPolicies":[{"id":"gid://shopify/ShopPolicy/1","title":"Refund policy","type":"REFUND_POLICY","body":"30 days.","url":"https://example.myshopify.com/policies/refund-policy"}]}}}`))
 	}))
 	defer server.Close()
 	s := testStore()
 	err := loadShopifyWorkspace(context.Background(), shopifyConfig{
 		Shop: "example.myshopify.com", AccessToken: "shopify-token",
-		APIVersion: "2026-01", BaseURL: server.URL, Client: server.Client(),
+		APIVersion: "2026-10", BaseURL: server.URL, Client: server.Client(),
 	}, s)
 	if err != nil {
 		t.Fatal(err)
@@ -318,5 +318,12 @@ func TestValidateWorkspaceConfigRequiresMatchingData(t *testing.T) {
 	cfg.WorkspaceData["unknown"] = workspaceData{}
 	if err := validateWorkspaceConfig(cfg); err == nil {
 		t.Fatal("business data without credentials should fail startup validation")
+	}
+}
+
+func TestSingleWorkspaceIDScopesApprover(t *testing.T) {
+	cfg := turnConfig{Token: "turn", ApproverToken: "approve", WorkspaceID: "company-a"}
+	if id, ok := cfg.workspaceForApproverToken("approve"); !ok || id != "company-a" {
+		t.Fatalf("approver workspace = %q, %v", id, ok)
 	}
 }
