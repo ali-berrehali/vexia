@@ -164,13 +164,22 @@ func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceDat
 	}
 	workspace := workspaceData{}
 	for _, order := range decoded.Data.Orders.Nodes {
-		if order.Customer == nil || order.Customer.ID == "" {
-			continue
-		}
-		if _, ok := customersByID[order.Customer.ID]; !ok {
-			customersByID[order.Customer.ID] = Customer{
-				ID: order.Customer.ID, Name: order.Customer.DisplayName,
-				Email: shopifyEmail(order.Customer.DefaultEmailAddress), Plan: "Shopify",
+		customerID := ""
+		if order.Customer != nil && order.Customer.ID != "" {
+			customerID = order.Customer.ID
+			if _, ok := customersByID[customerID]; !ok {
+				customersByID[customerID] = Customer{
+					ID: customerID, Name: order.Customer.DisplayName,
+					Email: shopifyEmail(order.Customer.DefaultEmailAddress), Plan: "Shopify",
+				}
+			}
+		} else {
+			// Guest checkout: the order has no customer record. Keep the
+			// order visible under a placeholder customer instead of
+			// dropping it, which would leave the workspace empty.
+			customerID = "guest-" + order.Name
+			if _, ok := customersByID[customerID]; !ok {
+				customersByID[customerID] = Customer{ID: customerID, Name: "Guest", Plan: "Shopify"}
 			}
 		}
 		amount, err := strconv.ParseFloat(order.TotalPriceSet.ShopMoney.Amount, 64)
@@ -186,7 +195,7 @@ func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceDat
 			tracking = order.Fulfillments[0].TrackingInfo[0].Number
 		}
 		workspace.Orders = append(workspace.Orders, Order{
-			ID: order.Name, CustomerID: order.Customer.ID,
+			ID: order.Name, CustomerID: customerID,
 			Item: strings.Join(items, ", "), AmountCents: int(math.Round(amount * 100)),
 			Status:   shopifyOrderStatus(order.DisplayFinancialStatus, order.DisplayFulfillmentStatus),
 			Tracking: tracking,
