@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -301,6 +302,9 @@ func (h *turnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := h.cfg.provider().Complete(ctx, turnSystemPrompt(workspaceStore), req.Prompt)
 	if err != nil {
+		// Log the underlying provider error (no secrets) so a failed
+		// live deployment can be diagnosed from the server logs.
+		log.Printf("vexia-server: model provider call failed: %v", err)
 		errorResponse(w, http.StatusBadGateway, "model provider unavailable")
 		return
 	}
