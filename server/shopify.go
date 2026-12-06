@@ -16,18 +16,24 @@ import (
 )
 
 type shopifyConfig struct {
-	Shop        string
-	AccessToken string
-	APIVersion  string
-	BaseURL     string
-	Client      *http.Client
+	Shop         string
+	AccessToken  string
+	APIVersion   string
+	BaseURL      string
+	Client       *http.Client
+	ClientID     string
+	ClientSecret string
+	RefreshToken string
 }
 
 func loadShopifyConfig() shopifyConfig {
 	cfg := shopifyConfig{
-		Shop:        strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_SHOP")),
-		AccessToken: strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_ACCESS_TOKEN")),
-		APIVersion:  strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_API_VERSION")),
+		Shop:         strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_SHOP")),
+		AccessToken:  strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_ACCESS_TOKEN")),
+		APIVersion:   strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_API_VERSION")),
+		ClientID:     strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_CLIENT_ID")),
+		ClientSecret: strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_CLIENT_SECRET")),
+		RefreshToken: strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_REFRESH_TOKEN")),
 	}
 	if cfg.APIVersion == "" {
 		cfg.APIVersion = "2026-10"
@@ -35,11 +41,77 @@ func loadShopifyConfig() shopifyConfig {
 	return cfg
 }
 
+// refreshShopifyAccessToken exchanges a refresh token for a fresh
+// expiring access token. Shopify apps created after 1 Dec 2026 only get
+// expiring offline tokens (1 hour), so a stored access token alone goes
+// stale; the refresh token (90 days) renews it at every startup.
+func refreshShopifyAccessToken(ctx context.Context, cfg shopifyConfig) (string, error) {
+	baseURL := cfg.BaseURL
+	if baseURL == "" {
+		baseURL = "https://" + cfg.Shop
+	}
+	url := strings.TrimRight(baseURL, "/") + "/admin/oauth/access_token"
+	body, _ := json.Marshal(map[string]string{
+		"grant_type":    "refresh_token",
+		"client_id":     cfg.ClientID,
+		"client_secret": cfg.ClientSecret,
+		"refresh_token": cfg.RefreshToken,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := cfg.Client
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("Shopify token refresh returned status %d", resp.StatusCode)
+	}
+	var decoded struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return "", err
+	}
+	if decoded.AccessToken == "" {
+		return "", errors.New("Shopify token refresh returned no access token")
+	}
+	return decoded.AccessToken, nil
+}
+
 func loadShopifyWorkspace(ctx context.Context, cfg shopifyConfig, s *store) error {
-	if cfg.Shop == "" && cfg.AccessToken == "" {
+	if cfg.Shop == "" && cfg.AccessToken == "" && cfg.RefreshToken == "" {
 		return nil
 	}
-	if cfg.Shop == "" || cfg.AccessToken == "" {
+	if cfg.Shop == "" {
+		return errors.New("Shopify shop must be set")
+	}
+	if cfg.RefreshToken != "" {
+		if cfg.ClientID == "" || cfg.ClientSecret == "" {
+			return errors.New("Shopify refresh token needs client ID and client secret")
+		}
+		// Refresh on its own clock: the caller's load timeout also has
+		// to cover the workspace GraphQL fetch after this.
+		refreshCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		token, err := refreshShopifyAccessToken(refreshCtx, cfg)
+		cancel()
+		if err != nil {
+			return err
+		}
+		cfg.AccessToken = token
+	}
+	if cfg.AccessToken == "" {
 		return errors.New("Shopify shop and access token must be set together")
 	}
 	if cfg.BaseURL == "" && !strings.HasSuffix(cfg.Shop, ".myshopify.com") {
