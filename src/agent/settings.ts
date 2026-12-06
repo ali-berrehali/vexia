@@ -35,7 +35,7 @@ export const SETTINGS_STORAGE_KEY = 'vexia-settings-v1'
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
   workspaceName: 'Vexia demo workspace',
   modelProvider: 'local',
-  modelBaseUrl: 'http://localhost:8787',
+  modelBaseUrl: 'http://localhost:8080',
   modelName: 'vexia-remote-1',
   refundApprovalLimitCents: 0,
   requireApprovalForCancellation: true,
@@ -74,7 +74,7 @@ export function validateSettings(input: Partial<WorkspaceSettings>): SettingsErr
     errors.modelProvider = 'Choose the local demo engine or a remote provider.'
   }
   if (input.modelBaseUrl !== undefined && !validUrl(input.modelBaseUrl)) {
-    errors.modelBaseUrl = 'Enter a valid base URL, for example http://localhost:8787.'
+    errors.modelBaseUrl = 'Enter a valid base URL, for example http://localhost:8080.'
   }
   if (input.modelName !== undefined) {
     if (typeof input.modelName !== 'string' || input.modelName.trim() === '') {

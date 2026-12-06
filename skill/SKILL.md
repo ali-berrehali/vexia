@@ -9,8 +9,8 @@ description: >-
   PASS/FAIL/SKIP table. Say this up front: the built-in agent is a scripted
   keyword matcher over a small demo dataset, not an LLM. It reacts only to
   set phrasings (trigger words like "refund", "order", "track", "cancel", and
-  order IDs like ORD-1042) and refuses the rest. A real model needs a POST
-  /turn backend the buyer builds and hosts; none is included.
+  order IDs like ORD-1042) and refuses the rest. Real-model mode uses
+  the included POST /turn backend and the operator's own provider key.
 ---
 
 # Vexia workspace
@@ -36,13 +36,11 @@ Vexia as an AI or LLM agent that understands free text.
   `references/engine-limits.md`. `Where is order ORD-1042?` and
   `Refund order ORD-1043` work; `I want to return my headphones`
   is refused.
-- **No real-model backend is included.** The remote engine calls
-  `POST {VITE_VEXIA_MODEL_BASE_URL}/turn` and expects a JSON
-  `AgentTurn` back. Nothing in Vexia implements `/turn`: the bundled
-  Go server only serves `/api/health`, `/api/analytics`,
-  `/api/conversations`, `/api/playbooks`, and `/api/articles`. The
-  contract is in `references/turn-contract.md`; the buyer builds and
-  hosts that backend.
+- **Real-model mode is included but off by default.** The bundled Go
+  server implements `POST /turn` for Anthropic or an
+  OpenAI-compatible provider when the operator supplies a server-side
+  provider key, model, and separate browser token. The contract and
+  setup are in `references/turn-contract.md`.
 - **Never put a real provider key in a `VITE_*` variable.** Vite
   bakes every `VITE_*` value into the public JavaScript bundle, so
   a real key belongs only in the buyer's own server-side `/turn`
@@ -144,7 +142,7 @@ It runs, in this order: `npm run build`, `npm run lint`, `npm test`,
 `(cd zig && zig build test --summary all)` (which also builds the
 `vexia-trace` CLI and runs it on both example traces). Each command
 runs directly, without a shell string. Expected counts on a clean
-tree: 264 unit tests, 40 E2E, 38 Go, 79 Rust, 58 Python,
+tree: 264 unit tests, 40 E2E, 52 Go, 79 Rust, 58 Python,
 36 C++ checks, 63 C checks, 15 Zig tests. A check whose command passes
 but whose count differs is reported as FAIL.
 
@@ -159,12 +157,12 @@ as a PASS.
 
 ### 6. A real model (only when the user asks)
 
-Explain that this is new work for the user, not a setting. They need
-a server that implements `POST /turn` as described in
-`references/turn-contract.md` and keeps the provider key on the
-server side. Then they set `VITE_VEXIA_MODEL_PROVIDER=remote` and
-`VITE_VEXIA_MODEL_BASE_URL` in `.env` (copy `.env.example`; `.env`
-is git-ignored).
+Explain that this needs the operator's own provider account and
+server-side key. Configure the bundled Go server as described in
+`references/turn-contract.md`, then set
+`VITE_VEXIA_MODEL_PROVIDER=remote`, the server base URL, and only the
+separate turn token in `.env` (copy `.env.example`; `.env` is
+git-ignored).
 
 ## Troubleshooting
 

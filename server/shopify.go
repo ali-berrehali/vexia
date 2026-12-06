@@ -1,0 +1,228 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type shopifyConfig struct {
+	Shop        string
+	AccessToken string
+	APIVersion  string
+	BaseURL     string
+	Client      *http.Client
+}
+
+func loadShopifyConfig() shopifyConfig {
+	cfg := shopifyConfig{
+		Shop:        strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_SHOP")),
+		AccessToken: strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_ACCESS_TOKEN")),
+		APIVersion:  strings.TrimSpace(os.Getenv("VEXIA_SHOPIFY_API_VERSION")),
+	}
+	if cfg.APIVersion == "" {
+		cfg.APIVersion = "2026-01"
+	}
+	return cfg
+}
+
+func loadShopifyWorkspace(ctx context.Context, cfg shopifyConfig, s *store) error {
+	if cfg.Shop == "" && cfg.AccessToken == "" {
+		return nil
+	}
+	if cfg.Shop == "" || cfg.AccessToken == "" {
+		return errors.New("Shopify shop and access token must be set together")
+	}
+	if cfg.BaseURL == "" && !strings.HasSuffix(cfg.Shop, ".myshopify.com") {
+		return errors.New("Shopify shop must be a myshopify.com domain")
+	}
+	workspace, err := fetchShopifyWorkspace(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	if len(workspace.Articles) == 0 {
+		workspace.Articles = s.Articles
+	}
+	if err := validateWorkspaceData(workspace); err != nil {
+		return err
+	}
+	s.Orders = workspace.Orders
+	s.Customers = workspace.Customers
+	s.Articles = workspace.Articles
+	return nil
+}
+
+func fetchShopifyWorkspace(ctx context.Context, cfg shopifyConfig) (workspaceData, error) {
+	baseURL := cfg.BaseURL
+	if baseURL == "" {
+		baseURL = "https://" + cfg.Shop
+	}
+	url := strings.TrimRight(baseURL, "/") + "/admin/api/" + cfg.APIVersion + "/graphql.json"
+	query := `query VexiaWorkspace {
+  orders(first: 50, reverse: true) { nodes {
+    id name displayFulfillmentStatus displayFinancialStatus
+    totalPriceSet { shopMoney { amount } }
+    customer { id displayName email }
+    lineItems(first: 5) { nodes { title quantity } }
+    fulfillments(first: 1) { trackingInfo { number } }
+  } }
+  customers(first: 50) { nodes { id displayName email } }
+  shop { shopPolicies { id title type body url } }
+}`
+	body, _ := json.Marshal(map[string]string{"query": query})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return workspaceData{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Shopify-Access-Token", cfg.AccessToken)
+	client := cfg.Client
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return workspaceData{}, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return workspaceData{}, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return workspaceData{}, fmt.Errorf("Shopify returned status %d", resp.StatusCode)
+	}
+	var decoded struct {
+		Data struct {
+			Orders struct {
+				Nodes []struct {
+					ID                       string `json:"id"`
+					Name                     string `json:"name"`
+					DisplayFulfillmentStatus string `json:"displayFulfillmentStatus"`
+					DisplayFinancialStatus   string `json:"displayFinancialStatus"`
+					TotalPriceSet            struct {
+						ShopMoney struct {
+							Amount string `json:"amount"`
+						} `json:"shopMoney"`
+					} `json:"totalPriceSet"`
+					Customer *struct {
+						ID          string `json:"id"`
+						DisplayName string `json:"displayName"`
+						Email       string `json:"email"`
+					} `json:"customer"`
+					LineItems struct {
+						Nodes []struct {
+							Title    string `json:"title"`
+							Quantity int    `json:"quantity"`
+						} `json:"nodes"`
+					} `json:"lineItems"`
+					Fulfillments []struct {
+						TrackingInfo []struct {
+							Number string `json:"number"`
+						} `json:"trackingInfo"`
+					} `json:"fulfillments"`
+				} `json:"nodes"`
+			} `json:"orders"`
+			Customers struct {
+				Nodes []struct {
+					ID          string `json:"id"`
+					DisplayName string `json:"displayName"`
+					Email       string `json:"email"`
+				} `json:"nodes"`
+			} `json:"customers"`
+			Shop struct {
+				ShopPolicies []shopifyPolicy `json:"shopPolicies"`
+			} `json:"shop"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return workspaceData{}, err
+	}
+	if len(decoded.Errors) > 0 {
+		return workspaceData{}, fmt.Errorf("Shopify GraphQL error: %s", decoded.Errors[0].Message)
+	}
+
+	customersByID := map[string]Customer{}
+	for _, customer := range decoded.Data.Customers.Nodes {
+		customersByID[customer.ID] = Customer{ID: customer.ID, Name: customer.DisplayName, Email: customer.Email, Plan: "Shopify"}
+	}
+	workspace := workspaceData{}
+	for _, order := range decoded.Data.Orders.Nodes {
+		if order.Customer == nil || order.Customer.ID == "" {
+			continue
+		}
+		if _, ok := customersByID[order.Customer.ID]; !ok {
+			customersByID[order.Customer.ID] = Customer{
+				ID: order.Customer.ID, Name: order.Customer.DisplayName,
+				Email: order.Customer.Email, Plan: "Shopify",
+			}
+		}
+		amount, err := strconv.ParseFloat(order.TotalPriceSet.ShopMoney.Amount, 64)
+		if err != nil {
+			return workspaceData{}, fmt.Errorf("invalid Shopify amount for %s", order.Name)
+		}
+		items := []string{}
+		for _, item := range order.LineItems.Nodes {
+			items = append(items, fmt.Sprintf("%s x%d", item.Title, item.Quantity))
+		}
+		tracking := ""
+		if len(order.Fulfillments) > 0 && len(order.Fulfillments[0].TrackingInfo) > 0 {
+			tracking = order.Fulfillments[0].TrackingInfo[0].Number
+		}
+		workspace.Orders = append(workspace.Orders, Order{
+			ID: order.Name, CustomerID: order.Customer.ID,
+			Item: strings.Join(items, ", "), AmountCents: int(math.Round(amount * 100)),
+			Status:   shopifyOrderStatus(order.DisplayFinancialStatus, order.DisplayFulfillmentStatus),
+			Tracking: tracking,
+		})
+	}
+	for _, customer := range customersByID {
+		workspace.Customers = append(workspace.Customers, customer)
+	}
+	for _, policy := range decoded.Data.Shop.ShopPolicies {
+		if strings.TrimSpace(policy.Body) == "" {
+			continue
+		}
+		id := policy.ID
+		if id == "" {
+			id = "SHOPIFY-" + policy.Type
+		}
+		workspace.Articles = append(workspace.Articles, Article{
+			ID: id, Title: policy.Title,
+			Body: policy.Body, UpdatedAt: time.Now().UTC().Format("2006-01-02"),
+		})
+	}
+	return workspace, nil
+}
+
+type shopifyPolicy struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Type  string `json:"type"`
+	Body  string `json:"body"`
+	URL   string `json:"url"`
+}
+
+func shopifyOrderStatus(financial, fulfillment string) string {
+	if strings.EqualFold(financial, "REFUNDED") {
+		return "refunded"
+	}
+	switch strings.ToUpper(fulfillment) {
+	case "FULFILLED", "PARTIALLY_FULFILLED":
+		return "shipped"
+	default:
+		return "processing"
+	}
+}

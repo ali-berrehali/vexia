@@ -145,12 +145,20 @@ export function isChatMessage(value: unknown): value is ChatMessage {
 /**
  * Validate a remote `/turn` response. Every element of `citations`,
  * `trace`, and `tools` must have the documented shape; anything else
- * rejects the whole reply (returns null). The remote engine never
- * chooses a worker, generative block, or pending action: those are
- * dropped (see skill/references/turn-contract.md).
+ * rejects the whole reply (returns null). Optional worker, generative,
+ * approval, and pending-action fields are preserved only when they pass
+ * the same deep checks as a local turn.
  */
 export function parseRemoteTurn(data: unknown): AgentTurn | null {
   if (!isRecord(data) || !hasTurnFields(data)) return null
+  const worker = data.worker === undefined ? 'fallback' : data.worker
+  if (!isAllowedValue(worker, WORKER_NAMES)) return null
+  if (data.generative !== undefined &&
+      (!isRecord(data.generative) || data.generative.type !== 'order-card' || !isOrder(data.generative.order))) {
+    return null
+  }
+  if (data.requiresApproval !== undefined && typeof data.requiresApproval !== 'boolean') return null
+  if (data.pendingAction !== undefined && !isPendingAction(data.pendingAction)) return null
   return {
     answer: data.answer as string,
     grounded: data.grounded as boolean,
@@ -159,6 +167,9 @@ export function parseRemoteTurn(data: unknown): AgentTurn | null {
     tools: data.tools as ToolCall[],
     explanation: data.explanation as string,
     escalated: data.escalated as boolean,
-    worker: 'fallback',
+    worker,
+    ...(data.generative !== undefined ? { generative: data.generative as unknown as AgentTurn['generative'] } : {}),
+    ...(data.requiresApproval !== undefined ? { requiresApproval: data.requiresApproval as boolean } : {}),
+    ...(data.pendingAction !== undefined ? { pendingAction: data.pendingAction as PendingAction } : {}),
   }
 }
