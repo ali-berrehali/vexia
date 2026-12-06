@@ -50,7 +50,7 @@ func (c turnConfig) workspaceForTurnToken(token string) (string, bool) {
 		return "", false
 	}
 	if c.Token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(c.Token)) == 1 {
-		return "default", true
+		return c.singleWorkspaceID(), true
 	}
 	return "", false
 }
@@ -69,7 +69,7 @@ func (c turnConfig) workspaceForApproverToken(token string) (string, bool) {
 		approverToken = c.Token
 	}
 	if approverToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(approverToken)) == 1 {
-		return "default", true
+		return c.singleWorkspaceID(), true
 	}
 	return "", false
 }
@@ -89,4 +89,11 @@ func validateWorkspaceConfig(cfg turnConfig) error {
 		}
 	}
 	return nil
+}
+
+func (c turnConfig) singleWorkspaceID() string {
+	if c.WorkspaceID != "" {
+		return c.WorkspaceID
+	}
+	return "default"
 }

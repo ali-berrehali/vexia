@@ -142,7 +142,7 @@ It runs, in this order: `npm run build`, `npm run lint`, `npm test`,
 `(cd zig && zig build test --summary all)` (which also builds the
 `vexia-trace` CLI and runs it on both example traces). Each command
 runs directly, without a shell string. Expected counts on a clean
-tree: 264 unit tests, 40 E2E, 52 Go, 79 Rust, 58 Python,
+tree: 264 unit tests, 40 E2E, 53 Go, 79 Rust, 58 Python,
 36 C++ checks, 63 C checks, 15 Zig tests. A check whose command passes
 but whose count differs is reported as FAIL.
 

@@ -61,7 +61,7 @@ there; the full breakdown is this table.)
 | Language | What it does | Bytes | Tests |
 | --- | --- | --- | --- |
 | 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,610 | 79 |
-| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 | 52 |
+| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 | 53 |
 | 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 75,866 incl. tests | 58 |
 | ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers | 36 |
 | 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 31,576 | load + views (CI) |
@@ -218,7 +218,7 @@ Key architectural ideas (borrowed as **ideas**, not code — see
 | 2 | Design-system components, data layer, playbooks, tests, a11y baseline | **Done** (3 Dec 2026 — 75 tests, 98.63% stmt coverage, axe 0 violations) |
 | 3 | Voice input/output, generative UI, supervisor + workers, human approval | **Done** (3 Dec 2026 — 151 tests, 98.93% stmt coverage, axe 0 violations) |
 | 4 | Analytics, conversations, experiments (A/B), settings, guardrails | **Done** (3 Dec 2026 — 214 tests at the time, 98.75% stmt coverage on src/agent, axe 0 violations) |
-| 5 | Polyglot (C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — current tree: 264 unit + 40 E2E + 79 Rust + 52 Go + 58 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 100 (latest run), browser axe 0) |
+| 5 | Polyglot (C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — current tree: 264 unit + 40 E2E + 79 Rust + 53 Go + 58 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 100 (latest run), browser axe 0) |
 
 Full detail, verification steps, and done-criteria per phase:
 `docs/PLAN.md`.
@@ -305,7 +305,7 @@ Chrome instead, set `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome`.
 
 ```
 (cd cli && cargo test)        # Rust CLI (79 tests)
-(cd server && go test ./...)  # Go API (52 tests)
+(cd server && go test ./...)  # Go API (53 tests)
 pytest scripts/               # Python seed + eval (58 tests)
 make -C cpp test              # C++ ranking (36 checks)
 make -C c test                # C guardrails (63 checks)
