@@ -138,6 +138,7 @@ func (p *httpModelProvider) completeOpenAICompatible(ctx context.Context, system
 				{"role": "user", "content": userPrompt},
 			},
 			"temperature": 0.2,
+			"max_tokens":  1200,
 		})
 	if err != nil {
 		return "", err
