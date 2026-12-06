@@ -261,6 +261,32 @@ func TestShopifyGuestOrderKept(t *testing.T) {
 	}
 }
 
+func TestShopifyRefreshTokenRenewsAccess(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/admin/oauth/access_token") {
+			_, _ = w.Write([]byte(`{"access_token":"fresh-token","expires_in":3600,"refresh_token":"new-refresh","refresh_token_expires_in":7776000}`))
+			return
+		}
+		if r.Header.Get("X-Shopify-Access-Token") != "fresh-token" {
+			t.Errorf("workspace fetch used token %q, want fresh-token", r.Header.Get("X-Shopify-Access-Token"))
+		}
+		_, _ = w.Write([]byte(`{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/1","name":"#1001","displayFulfillmentStatus":"UNFULFILLED","displayFinancialStatus":"PAID","totalPriceSet":{"shopMoney":{"amount":"0.0"}},"customer":null,"lineItems":{"nodes":[{"title":"Vexia Test Product","quantity":1}]},"fulfillments":[]}]},"customers":{"nodes":[]},"shop":{"shopPolicies":[{"id":"gid://shopify/ShopPolicy/1","title":"Privacy policy","type":"PRIVACY_POLICY","body":"Privacy.","url":"https://example.myshopify.com/policies/privacy-policy"}]}}}`))
+	}))
+	defer server.Close()
+	s := testStore()
+	err := loadShopifyWorkspace(context.Background(), shopifyConfig{
+		Shop: "example.myshopify.com", APIVersion: "2026-10", BaseURL: server.URL,
+		Client: server.Client(), ClientID: "cid", ClientSecret: "csecret", RefreshToken: "old-refresh",
+	}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Orders) != 1 || s.Orders[0].ID != "#1001" {
+		t.Fatalf("refreshed Shopify load failed: %+v", s.Orders)
+	}
+}
+
 func TestPostgresSchemaIsWorkspaceScoped(t *testing.T) {
 	for _, want := range []string{"workspace_id TEXT NOT NULL", "turn JSONB NOT NULL", "pendingAction"} {
 		if !strings.Contains(postgresSchema, want) {
