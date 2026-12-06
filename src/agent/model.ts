@@ -14,7 +14,7 @@ import { parseRemoteTurn } from './validate'
  * Environment (Vite `.env`, never committed):
  *   VITE_VEXIA_MODEL_PROVIDER=remote   # default: local
  *   VITE_VEXIA_MODEL_API_KEY=...       # required for remote
- *   VITE_VEXIA_MODEL_BASE_URL=...      # default: http://localhost:8787
+ *   VITE_VEXIA_MODEL_BASE_URL=...      # default: http://localhost:8080
  *   VITE_VEXIA_MODEL_NAME=...          # default: vexia-remote-1
  *
  * The workspace settings (Phase 4) fill in the provider, base URL,

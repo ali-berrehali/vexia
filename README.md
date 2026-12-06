@@ -15,7 +15,8 @@ set phrasings it recognises, it routes the message to a worker, calls
 tools, answers with citations, explains itself, and hands off to a
 human — across chat 🎙️ and voice, with a human approval gate 🛡️
 before any mutating action. A real model can be plugged in through
-the `POST /turn` contract, but no such backend is included.
+the included server-side `POST /turn` backend when the operator
+provides their own provider key.
 
 ## ⚠️ Read this first — what the built-in agent is (and is not)
 
@@ -37,13 +38,11 @@ the `POST /turn` contract, but no such backend is included.
   `Where is order ORD-1042?`, `Refund order ORD-1043`,
   `Cancel Maya's subscription`. Refused:
   `Can you help me with my purchase?`, `I want to return my headphones`.
-- **No real-model backend ships in this repo.** The remote engine
-  calls `POST {VITE_VEXIA_MODEL_BASE_URL}/turn` with
-  `{ prompt, model }` and expects a JSON `AgentTurn` in return.
-  **Nothing here implements `/turn`** — the bundled Go server only
-  serves `/api/health`, `/api/analytics`, `/api/conversations`,
-  `/api/playbooks`, and `/api/articles`. A real LLM needs a backend
-  you write and host yourself.
+- **Real-model mode is included, but off by default.** The bundled Go
+  server implements `POST /turn` for Anthropic or an
+  OpenAI-compatible provider. It activates only when the operator
+  sets a server-side provider key, model, and separate browser token.
+  The workspace data is still the small demo dataset in this phase.
 - **Never put a real provider key in a `VITE_` variable.** Every
   `VITE_*` value is baked into the public JavaScript bundle. A real
   key lives only in your own server-side `/turn` proxy.
@@ -62,7 +61,7 @@ there; the full breakdown is this table.)
 | Language | What it does | Bytes | Tests |
 | --- | --- | --- | --- |
 | 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,610 | 79 |
-| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 | 38 |
+| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 | 52 |
 | 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 75,866 incl. tests | 58 |
 | ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers | 36 |
 | 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 31,576 | load + views (CI) |
@@ -131,7 +130,7 @@ Every number is computed from the same 30-turn demo sample
 The 3 ungrounded turns are honest refusals — the agent refused rather
 than hallucinated. A refusal is a success, not a failure.
 
-**Quality:** 264 / 264 unit tests (98.91% statement coverage,
+**Quality:** 264 / 264 unit tests (98.4% statement coverage,
 measured over `src/agent` + `src/data` only — UI components and pages
 are outside the coverage scope) ·
 40 / 40 Playwright E2E scenarios · Lighthouse 100 (latest run) across all
@@ -219,7 +218,7 @@ Key architectural ideas (borrowed as **ideas**, not code — see
 | 2 | Design-system components, data layer, playbooks, tests, a11y baseline | **Done** (3 Dec 2026 — 75 tests, 98.63% stmt coverage, axe 0 violations) |
 | 3 | Voice input/output, generative UI, supervisor + workers, human approval | **Done** (3 Dec 2026 — 151 tests, 98.93% stmt coverage, axe 0 violations) |
 | 4 | Analytics, conversations, experiments (A/B), settings, guardrails | **Done** (3 Dec 2026 — 214 tests at the time, 98.75% stmt coverage on src/agent, axe 0 violations) |
-| 5 | Polyglot (C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — current tree: 264 unit + 40 E2E + 79 Rust + 38 Go + 58 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 100 (latest run), browser axe 0) |
+| 5 | Polyglot (C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — current tree: 264 unit + 40 E2E + 79 Rust + 52 Go + 58 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 100 (latest run), browser axe 0) |
 
 Full detail, verification steps, and done-criteria per phase:
 `docs/PLAN.md`.
@@ -245,11 +244,15 @@ Full detail, verification steps, and done-criteria per phase:
   `.env.example` to `.env`; `.env` is git-ignored):
   `VITE_VEXIA_MODEL_PROVIDER=remote`,
   `VITE_VEXIA_MODEL_API_KEY=…`,
-  `VITE_VEXIA_MODEL_BASE_URL=…` (default `http://localhost:8787`),
+  `VITE_VEXIA_MODEL_BASE_URL=…` (default `http://localhost:8080`),
   `VITE_VEXIA_MODEL_NAME=…`. The remote endpoint is `POST /turn`
   with `{ prompt, model }`, returning a JSON `AgentTurn` that is
-  validated before use. **No `/turn` backend is included here — you
-  provide it.** Every `VITE_*` value ends up in the public JS bundle,
+  validated before use. Run the bundled Go server with
+  `VEXIA_MODEL_PROVIDER=anthropic` or `openai-compatible`,
+  `VEXIA_MODEL_API_KEY`, `VEXIA_MODEL_NAME`, and `VEXIA_TURN_TOKEN`
+  in its server environment; set the browser's
+  `VITE_VEXIA_MODEL_API_KEY` only to that same turn token. Every
+  `VITE_*` value ends up in the public JS bundle,
   so a real provider key belongs in your server-side proxy, never in
   `VITE_VEXIA_MODEL_API_KEY`. **Phase 4:** the workspace settings
   fill in the provider, base URL, and model name when no environment
@@ -302,7 +305,7 @@ Chrome instead, set `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome`.
 
 ```
 (cd cli && cargo test)        # Rust CLI (79 tests)
-(cd server && go test ./...)  # Go API (38 tests)
+(cd server && go test ./...)  # Go API (52 tests)
 pytest scripts/               # Python seed + eval (58 tests)
 make -C cpp test              # C++ ranking (36 checks)
 make -C c test                # C guardrails (63 checks)

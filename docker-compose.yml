@@ -1,0 +1,29 @@
+services:
+  vexia-server:
+    build:
+      context: ./server
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      VEXIA_MODEL_PROVIDER: "${VEXIA_MODEL_PROVIDER:-}"
+      VEXIA_MODEL_API_KEY: "${VEXIA_MODEL_API_KEY:-}"
+      VEXIA_MODEL_NAME: "${VEXIA_MODEL_NAME:-}"
+      VEXIA_MODEL_BASE_URL: "${VEXIA_MODEL_BASE_URL:-}"
+      VEXIA_TURN_TOKEN: "${VEXIA_TURN_TOKEN:-}"
+      VEXIA_APPROVER_TOKEN: "${VEXIA_APPROVER_TOKEN:-}"
+      VEXIA_CORS_ORIGIN: "${VEXIA_CORS_ORIGIN:-}"
+      VEXIA_DATA_FILE: "/data/turns.json"
+      DATABASE_URL: "${DATABASE_URL:-}"
+      VEXIA_WORKSPACE_ID: "${VEXIA_WORKSPACE_ID:-default}"
+      VEXIA_WORKSPACES_JSON: "${VEXIA_WORKSPACES_JSON:-}"
+      VEXIA_WORKSPACES_DATA_FILE: "${VEXIA_WORKSPACES_DATA_FILE:-}"
+      VEXIA_SHOPIFY_SHOP: "${VEXIA_SHOPIFY_SHOP:-}"
+      VEXIA_SHOPIFY_ACCESS_TOKEN: "${VEXIA_SHOPIFY_ACCESS_TOKEN:-}"
+      VEXIA_SHOPIFY_API_VERSION: "${VEXIA_SHOPIFY_API_VERSION:-2026-01}"
+    volumes:
+      - vexia-data:/data
+    restart: unless-stopped
+
+volumes:
+  vexia-data:

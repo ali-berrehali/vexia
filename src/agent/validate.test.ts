@@ -13,10 +13,16 @@ const VALID_REMOTE = {
 }
 
 describe('validate — remote turns', () => {
-  it('accepts a well-formed reply and pins the worker to General', () => {
-    const turn = parseRemoteTurn({ ...VALID_REMOTE, worker: 'refund', pendingAction: { id: 'x' } })
-    expect(turn?.worker).toBe('fallback')
-    expect(turn?.pendingAction).toBeUndefined()
+  it('accepts a well-formed reply and preserves validated optional fields', () => {
+    const pendingAction = {
+      id: 'action-1', kind: 'refund', orderId: 'ORD-1042', amountCents: 12900,
+      summary: 'Refund ORD-1042', status: 'pending', createdAt: '2026-12-06T00:00:00Z',
+    }
+    const turn = parseRemoteTurn({ ...VALID_REMOTE, worker: 'refund', requiresApproval: true, pendingAction })
+    expect(turn?.worker).toBe('refund')
+    expect(turn?.requiresApproval).toBe(true)
+    expect(turn?.pendingAction).toEqual(pendingAction)
+    expect(parseRemoteTurn({ ...VALID_REMOTE, pendingAction: { id: 'x' } })).toBeNull()
   })
 
   it.each([

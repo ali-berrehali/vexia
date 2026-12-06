@@ -1,9 +1,8 @@
 # The `POST /turn` contract (real-model backend)
 
-No `/turn` backend ships with Vexia. This page describes what the
-web app sends and what it expects back — taken from
-`src/agent/model.ts` and `src/agent/types.ts` — so the buyer can
-build one.
+The bundled Go server implements `/turn`. This page describes what
+the web app sends, what it expects back, and how the operator enables
+real-model mode with their own provider key.
 
 ## When the app calls `/turn`
 
@@ -14,7 +13,7 @@ The remote engine is used only when **both** of these are true:
 - `VITE_VEXIA_MODEL_API_KEY` is not empty.
 
 Otherwise the scripted local engine answers.
-`VITE_VEXIA_MODEL_BASE_URL` defaults to `http://localhost:8787`.
+`VITE_VEXIA_MODEL_BASE_URL` defaults to `http://localhost:8080`.
 
 **About the key:** the app sends `VITE_VEXIA_MODEL_API_KEY` as a
 Bearer token, and Vite bakes it into the public JS bundle. Never set
@@ -69,17 +68,48 @@ Field values the UI uses (and validation enforces):
 - `tools[].tool`: `lookupOrder` | `lookupCustomer` | `getPolicy` |
   `draftReply` | `escalate`; `args` is a string-to-string map
 
-## What remote turns cannot do yet
+## Enabling the included backend
 
-- `parseRemoteTurn` keeps only the fields above. A remote turn is
-  always labelled with the `fallback` (General) worker, and any
-  `generative`, `requiresApproval`, or `pendingAction` fields are
-  dropped. So remote turns show **no order card and no approval
-  gate**. Supporting those means extending `parseRemoteTurn` in
-  `src/agent/validate.ts`.
+Set these variables in the Go server's environment, never in Vite:
+
+```
+VEXIA_MODEL_PROVIDER=anthropic # or openai-compatible
+VEXIA_MODEL_API_KEY=<operator provider key>
+VEXIA_MODEL_NAME=<provider model name>
+VEXIA_TURN_TOKEN=<separate random browser token>
+VEXIA_APPROVER_TOKEN=<separate random approver token>
+# Optional: VEXIA_MODEL_BASE_URL, VEXIA_CORS_ORIGIN, and
+# VEXIA_DATA_FILE=/path/to/turns.json for durable turn/action records
+# Or set DATABASE_URL for Postgres records, scoped by
+# VEXIA_WORKSPACE_ID (default: default)
+# Multi-company mode: VEXIA_WORKSPACES_JSON maps workspace IDs to
+# {"turnToken":"...","approverToken":"..."} credentials.
+# Set VEXIA_WORKSPACES_DATA_FILE to a JSON map of workspace ID to
+# orders/customers/articles; turns fail closed without workspace data
+# VEXIA_WORKSPACE_DATA_FILE=/path/to/workspace.json to replace demo
+# orders, customers, and articles with operator-supplied records
+# Or set VEXIA_SHOPIFY_SHOP and VEXIA_SHOPIFY_ACCESS_TOKEN to load
+# recent Shopify orders, customers, and shop policies at startup
+```
+
+Set `VITE_VEXIA_MODEL_API_KEY` in the web app only to the same
+`VEXIA_TURN_TOKEN`. The provider key remains server-side.
+
+Remote turns may include a validated `worker`, order-card
+`generative` block, `requiresApproval`, and `pendingAction`. The
+server canonicalizes order cards from its own data and forces every
+pending action to remain pending until human approval.
 - The base URL can come from the Settings page (stored in this
   browser) when `VITE_VEXIA_MODEL_BASE_URL` is not set. If an API key
   is set in the environment, whatever URL is typed there receives the
   Bearer <redacted> — set the base URL in `.env` to pin it.
 - A non-2xx status, a network error, or an invalid body appears in
   the chat as an error message.
+
+
+## Deployment
+
+Build and run the Go server with Docker Compose from the repository
+root: `docker compose up --build`. Secrets come from the host
+environment; never commit them. Turn and approval records persist in
+the `vexia-data` volume at `/data/turns.json`.

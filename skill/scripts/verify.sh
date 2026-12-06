@@ -53,7 +53,7 @@ mkdir -p "$LOGDIR"
 # Expected counts on a clean tree of this package.
 EXP_UNIT=264
 EXP_E2E=40
-EXP_GO=38
+EXP_GO=52
 EXP_RUST=79
 EXP_PYTHON=58
 EXP_CPP=36

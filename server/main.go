@@ -31,13 +31,18 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 )
 
 //go:embed data/turns.json
@@ -64,13 +69,13 @@ var transcriptsJSON []byte
 // store is the server's in-memory view of the demo data, loaded once
 // at startup from the embedded JSON.
 type store struct {
-	Turns         []TurnRecord              `json:"turns"`
-	Articles      []Article                 `json:"articles"`
-	Playbooks     []Playbook                `json:"playbooks"`
-	Conversations []Conversation            `json:"conversations"`
-	Customers     []Customer                `json:"customers"`
-	Orders        []Order                   `json:"orders"`
-	Transcripts   map[string][]ChatMessage  `json:"transcripts"`
+	Turns         []TurnRecord             `json:"turns"`
+	Articles      []Article                `json:"articles"`
+	Playbooks     []Playbook               `json:"playbooks"`
+	Conversations []Conversation           `json:"conversations"`
+	Customers     []Customer               `json:"customers"`
+	Orders        []Order                  `json:"orders"`
+	Transcripts   map[string][]ChatMessage `json:"transcripts"`
 }
 
 // loadStore parses every embedded dataset and cross-checks the
@@ -184,15 +189,66 @@ func main() {
 	if err != nil {
 		log.Fatalf("vexia-server: cannot load demo data: %v", err)
 	}
+	if err := loadWorkspaceData(os.Getenv("VEXIA_WORKSPACE_DATA_FILE"), s); err != nil {
+		log.Fatalf("vexia-server: cannot load workspace data: %v", err)
+	}
+	shopifyCtx, cancelShopify := context.WithTimeout(context.Background(), 15*time.Second)
+	if err := loadShopifyWorkspace(shopifyCtx, loadShopifyConfig(), s); err != nil {
+		cancelShopify()
+		log.Fatalf("vexia-server: cannot load Shopify workspace: %v", err)
+	}
+	cancelShopify()
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
-	mux := newMux(s)
+	cfg := loadTurnConfig()
+	if cfg.WorkspacesErr != nil {
+		log.Fatalf("vexia-server: invalid workspace credentials: %v", cfg.WorkspacesErr)
+	}
+	cfg.WorkspaceData, err = loadWorkspaceDataByWorkspace(os.Getenv("VEXIA_WORKSPACES_DATA_FILE"))
+	if err != nil {
+		log.Fatalf("vexia-server: cannot load workspace data by workspace: %v", err)
+	}
+	if err := validateWorkspaceConfig(cfg); err != nil {
+		log.Fatalf("vexia-server: invalid workspace configuration: %v", err)
+	}
+	if databaseURL := os.Getenv("DATABASE_URL"); databaseURL != "" {
+		records, err := openPostgresTurnStore(databaseURL)
+		if err != nil {
+			log.Fatalf("vexia-server: cannot open Postgres turn record store: %v", err)
+		}
+		cfg.Records = records
+	} else {
+		records, err := openPersistentTurnStore(cfg.DataFile)
+		if err != nil {
+			log.Fatalf("vexia-server: cannot open turn record store: %v", err)
+		}
+		if records != nil {
+			cfg.Records = records
+		}
+	}
+	mux := newMuxWithTurn(s, cfg)
 	addr := ":" + port
 	log.Printf("vexia-server: listening on %s (%d turns, %d articles, %d playbooks, %d conversations)",
 		addr, len(s.Turns), len(s.Articles), len(s.Playbooks), len(s.Conversations))
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdownCtx)
+	}()
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("vexia-server: %v", err)
 	}
 }
@@ -200,7 +256,14 @@ func main() {
 // newMux wires every route. Kept separate from main so the tests can
 // build a mux over a hand-made store without starting a server.
 func newMux(s *store) *http.ServeMux {
+	return newMuxWithTurn(s, turnConfig{})
+}
+
+func newMuxWithTurn(s *store, cfg turnConfig) *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.Handle("/turn", &turnHandler{store: s, cfg: cfg, limiter: newFixedWindowLimiter(cfg.RatePerMin)})
+	mux.Handle("/api/actions", &actionHandler{cfg: cfg, store: cfg.Records})
+	mux.Handle("/api/actions/", &actionHandler{cfg: cfg, store: cfg.Records})
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		handleHealth(s, w, r)
 	})
@@ -263,7 +326,7 @@ func handleHealth(s *store, w http.ResponseWriter, r *http.Request) {
 // lists the known routes, so a mistyped URL is diagnosable.
 func handleNotFound(w http.ResponseWriter, r *http.Request) {
 	errorResponse(w, http.StatusNotFound,
-		"unknown route (known: /api/health, /api/analytics, /api/conversations, /api/conversations/:id, /api/playbooks, /api/articles)")
+		"unknown route (known: /turn, /api/health, /api/analytics, /api/conversations, /api/conversations/:id, /api/playbooks, /api/articles)")
 }
 
 // pathID returns the single path segment after prefix, or "" when
