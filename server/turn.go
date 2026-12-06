@@ -166,7 +166,13 @@ func (p *httpModelProvider) completeOpenAICompatible(ctx context.Context, system
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(data, &decoded); err != nil || len(decoded.Choices) == 0 {
-		return "", errors.New("model provider returned an unreadable response")
+		// Include a short prefix of the raw body so a live deployment
+		// can be diagnosed from logs (no request data, no secrets).
+		preview := string(data)
+		if len(preview) > 200 {
+			preview = preview[:200]
+		}
+		return "", fmt.Errorf("model provider returned an unreadable response: %s", preview)
 	}
 	return decoded.Choices[0].Message.Content, nil
 }
