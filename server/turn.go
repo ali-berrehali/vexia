@@ -73,7 +73,10 @@ func loadTurnConfig() turnConfig {
 	// the base must include /v1 (e.g. https://agentrouter.org/v1).
 	// Accept a bare host too: https://agentrouter.org was silently
 	// hitting the marketing site and returning HTML.
-	if cfg.Provider == "openai-compatible" && cfg.BaseURL != "" && !strings.HasSuffix(cfg.BaseURL, "/v1") {
+	// Exception: Gemini's OpenAI-compatible endpoint already ends in
+	// /openai (https://generativelanguage.googleapis.com/v1beta/openai)
+	// and its chat path is <base>/chat/completions with no /v1 segment.
+	if cfg.Provider == "openai-compatible" && cfg.BaseURL != "" && !strings.HasSuffix(cfg.BaseURL, "/v1") && !strings.HasSuffix(cfg.BaseURL, "/openai") {
 		cfg.BaseURL += "/v1"
 	}
 	cfg.Workspaces, cfg.WorkspacesErr = loadWorkspaceCredentials()

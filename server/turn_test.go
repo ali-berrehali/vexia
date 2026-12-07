@@ -375,3 +375,18 @@ func TestSingleWorkspaceIDScopesApprover(t *testing.T) {
 		t.Fatalf("approver workspace = %q, %v", id, ok)
 	}
 }
+
+func TestLoadTurnConfigKeepsGeminiOpenAIPath(t *testing.T) {
+	t.Setenv("VEXIA_MODEL_PROVIDER", "openai-compatible")
+	t.Setenv("VEXIA_MODEL_API_KEY", "test-key")
+	t.Setenv("VEXIA_MODEL_NAME", "gemini-2.5-flash")
+	t.Setenv("VEXIA_TURN_TOKEN", "turn-token")
+	t.Setenv("VEXIA_MODEL_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+	if cfg := loadTurnConfig(); cfg.BaseURL != "https://generativelanguage.googleapis.com/v1beta/openai" {
+		t.Fatalf("Gemini base URL must not gain /v1, got %q", cfg.BaseURL)
+	}
+	t.Setenv("VEXIA_MODEL_BASE_URL", "https://agentrouter.org")
+	if cfg := loadTurnConfig(); cfg.BaseURL != "https://agentrouter.org/v1" {
+		t.Fatalf("bare base URL must gain /v1, got %q", cfg.BaseURL)
+	}
+}
