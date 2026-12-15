@@ -77,7 +77,7 @@ test.describe('conversations, playbooks, and analytics', () => {
     await page.goto('/analytics')
     await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible()
     await expect(page.getByText('Containment rate')).toBeVisible()
-    await expect(page.getByText('Demo sample: 30 turns, 2026-11-27 – 2026-12-03.')).toBeVisible()
+    await expect(page.getByText('Sample: 30 turns, 2026-11-27 – 2026-12-03.')).toBeVisible()
 
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download the underlying rows (CSV)' }).click()
