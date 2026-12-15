@@ -1,33 +1,36 @@
 ---
 name: vexia-workspace
 description: >-
-  Set up, run, and verify Vexia, an MIT-licensed demo of a customer-support
-  agent workspace (React + TypeScript web app plus Go, Rust, Python, C++, C,
-  Zig, and SQL modules). Use it when a developer wants Vexia running locally,
-  wants its dev server up, or wants the full check suite run (Vitest unit
-  tests, Playwright E2E, and the Go/Rust/Python/C++/C/Zig checks) with a
-  PASS/FAIL/SKIP table. Say this up front: the built-in agent is a scripted
-  keyword matcher over a small demo dataset, not an LLM. It reacts only to
-  set phrasings (trigger words like "refund", "order", "track", "cancel", and
-  order IDs like ORD-1042) and refuses the rest. Real-model mode uses
-  the included POST /turn backend and the operator's own provider key.
+  Set up, run, verify, and connect Vexia, an MIT-licensed customer-support
+  agent workspace (React + TypeScript web app plus a Go backend and Rust,
+  Python, C++, C, Zig, and SQL modules). Use it when a developer or Shopify
+  operator wants Vexia running locally or deployed, wants a real model
+  (Anthropic or any OpenAI-compatible provider, including Gemini) answering
+  from their own orders, customers, and policies with citations and a human
+  approval gate, or wants the full check suite run with a PASS/FAIL/SKIP
+  table. Say this up front: with no provider key the built-in agent is a
+  scripted keyword matcher over a small demo dataset, not an LLM; real-model
+  mode needs the operator's own server-side provider key.
 ---
 
 # Vexia workspace
 
-This skill gets **Vexia** running and checked: a demo customer-support
-agent workspace — a chat UI where a scripted agent looks up demo
-orders, cites knowledge articles, asks a human to approve refunds or
-cancellations (the default), and shows its reasoning trace. It also
-runs the project's polyglot checks (web, Go, Rust, Python, C++, C,
-Zig).
+This skill gets **Vexia** running, connected, and checked: a
+customer-support agent workspace — a chat UI where the agent looks up
+orders, cites the records it used, asks a human to approve refunds or
+cancellations before anything mutating happens, and shows its reasoning
+trace. Out of the box it runs offline on demo data; with the operator's
+own provider key and optional Shopify credentials it answers from real
+store data. It also runs the project's polyglot checks (web, Go, Rust,
+Python, C++, C, Zig).
 
 ## Before anything: the limits
 
 Tell the user these points before you set anything up. Never describe
-Vexia as an AI or LLM agent that understands free text.
+the offline demo engine as an AI or LLM agent that understands free
+text; that requires real-model mode with the operator's own key.
 
-- **The engine is scripted.** `src/agent/supervisor.ts` routes each
+- **The offline engine is scripted.** `src/agent/supervisor.ts` routes each
   message by trigger words over a fixed dataset: 3 orders
   (`ORD-1042`, `ORD-1043`, `ORD-1044`), 3 customers (Maya Chen,
   Jonas Weber, Priya Nair), and 3 knowledge articles. It is
@@ -38,9 +41,14 @@ Vexia as an AI or LLM agent that understands free text.
   is refused.
 - **Real-model mode is included but off by default.** The bundled Go
   server implements `POST /turn` for Anthropic or an
-  OpenAI-compatible provider when the operator supplies a server-side
-  provider key, model, and separate browser token. The contract and
-  setup are in `references/turn-contract.md`.
+  OpenAI-compatible provider (Gemini included) when the operator
+  supplies a server-side provider key, model, and separate browser
+  token. It can load recent Shopify orders, customers, and shop
+  policies at startup, keeps per-workspace records in JSON or
+  Postgres, and forces every refund/cancellation to wait for human
+  approval. Approval records the decision; it does not execute the
+  refund inside Shopify. The contract and setup are in
+  `references/turn-contract.md`.
 - **Never put a real provider key in a `VITE_*` variable.** Vite
   bakes every `VITE_*` value into the public JavaScript bundle, so
   a real key belongs only in the buyer's own server-side `/turn`
@@ -142,7 +150,7 @@ It runs, in this order: `npm run build`, `npm run lint`, `npm test`,
 `(cd zig && zig build test --summary all)` (which also builds the
 `vexia-trace` CLI and runs it on both example traces). Each command
 runs directly, without a shell string. Expected counts on a clean
-tree: 264 unit tests, 40 E2E, 53 Go, 79 Rust, 58 Python,
+tree: 264 unit tests, 40 E2E, 56 Go, 79 Rust, 58 Python,
 36 C++ checks, 63 C checks, 15 Zig tests. A check whose command passes
 but whose count differs is reported as FAIL.
 
