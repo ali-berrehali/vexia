@@ -107,7 +107,7 @@ the demo declares a winner it has not earned.
 
 ### Quality
 
-- **Unit tests:** 264 / 264 passing (current tree); coverage
+- **Unit tests:** 269 / 269 passing (current tree); coverage
   **98.91% statements** and 96.32% branches over `src/agent` +
   `src/data` (UI components and pages are outside the coverage scope).
 - **Accessibility:** 0 axe violations on every page in the jsdom

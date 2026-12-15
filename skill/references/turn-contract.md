@@ -27,8 +27,21 @@ POST {BASE_URL}/turn
 Content-Type: application/json
 Authorization: Bearer {VITE_VEXIA_MODEL_API_KEY}
 
-{ "prompt": "<the user's message>", "model": "<VITE_VEXIA_MODEL_NAME or the Settings value>" }
+{
+  "prompt": "<the user's message>",
+  "model": "<VITE_VEXIA_MODEL_NAME or the Settings value>",
+  "history": [
+    { "role": "user", "text": "Where is ORD-1043?" },
+    { "role": "agent", "text": "It was delivered on 2 December." }
+  ]
+}
 ```
+
+`history` is optional: the last messages of the conversation (at most
+12 entries, `user` or `agent`, up to 2,000 characters each), so the
+model can follow up on "yes, refund it". The prompt is 1 to 4,000
+characters. The server sends them to the provider as a real
+multi-turn conversation.
 
 The browser calls it directly, so a backend on another origin has to
 allow CORS from the app's origin.
@@ -77,7 +90,15 @@ VEXIA_MODEL_PROVIDER=anthropic # or openai-compatible
 VEXIA_MODEL_API_KEY=<operator provider key>
 VEXIA_MODEL_NAME=<provider model name>
 VEXIA_TURN_TOKEN=<separate random browser token>
-VEXIA_APPROVER_TOKEN=<separate random approver token>
+VEXIA_APPROVER_TOKEN=<a different random token, never shipped to the browser>
+# Cost guard (recommended for any public deployment):
+# VEXIA_RATE_PER_MIN=30        turns per minute per caller (default 30)
+# VEXIA_DAILY_TURN_LIMIT=500   model calls per workspace per UTC day (default: no cap)
+# VEXIA_TRUST_PROXY=1          behind Render/Fly/a load balancer: rate-limit by the
+#                              proxy's X-Forwarded-For entry instead of the proxy IP
+# VEXIA_CONTEXT_MODE=full      only behind your own login: show the model every record
+# VEXIA_SHOPIFY_REFRESH_MINUTES=15  reload Shopify data on a timer (minimum 5)
+# VEXIA_MODEL_USER_AGENT=...   only if a gateway insists on a specific client id
 # Optional: VEXIA_MODEL_BASE_URL, VEXIA_CORS_ORIGIN, and
 # VEXIA_DATA_FILE=/path/to/turns.json for durable turn/action records
 # Or set DATABASE_URL for Postgres records, scoped by
@@ -90,7 +111,45 @@ VEXIA_APPROVER_TOKEN=<separate random approver token>
 # orders, customers, and articles with operator-supplied records
 # Or set VEXIA_SHOPIFY_SHOP and VEXIA_SHOPIFY_ACCESS_TOKEN to load
 # recent Shopify orders, customers, and shop policies at startup
+# (expiring tokens: VEXIA_SHOPIFY_CLIENT_ID, VEXIA_SHOPIFY_CLIENT_SECRET,
+# and VEXIA_SHOPIFY_REFRESH_TOKEN instead of the access token)
 ```
+
+## Security model (read before deploying publicly)
+
+The browser token is **public**: Vite bakes it into the JavaScript
+bundle, so anyone who opens the app can read it and call `/turn`.
+The server is built for that:
+
+- **Each turn sees only what the conversation names.** The model gets
+  the policies, plus the orders whose number appears in the chat (at
+  most 5 per turn) and their customers (name and plan, never email).
+  "List every order" gets nothing to list. Validation uses the same
+  scoped data, so the model cannot cite, show, or prepare an action
+  for any other record. `VEXIA_CONTEXT_MODE=full` turns this off; use
+  it only when the app sits behind your own login.
+- **Order numbers are the customer's proof of ownership.** Anyone who
+  knows an order number can ask about that order, as on most
+  storefront "track my order" pages. If that is not acceptable for
+  your store, put the app behind a login.
+- **Approvals need their own token.** `/api/actions` accepts only
+  `VEXIA_APPROVER_TOKEN`, which must differ from the turn token (the
+  server refuses to start otherwise). Without it the approval API is
+  closed. Never put the approver token in a `VITE_*` variable.
+- **Spend is capped.** Set `VEXIA_DAILY_TURN_LIMIT` on any public
+  deployment; also set `VEXIA_TRUST_PROXY=1` behind a hosting proxy
+  so the per-minute limit applies per visitor.
+- **Approving records a decision; it never moves money.** In
+  real-model mode the app tells the human to issue the refund or
+  cancellation in their store admin.
+
+**Shopify expiring tokens.** Each startup (and each timed refresh)
+exchanges `VEXIA_SHOPIFY_REFRESH_TOKEN` for a one-hour access token.
+Shopify keeps that refresh token usable for up to 30 days after its
+first use, as long as the replacement it returns is never used, and
+never past its 90-day lifetime. Vexia deliberately ignores the
+replacement, so put a fresh refresh token in the server environment
+at least every 30 days or startup will fail with a Shopify error.
 
 Set `VITE_VEXIA_MODEL_API_KEY` in the web app only to the same
 `VEXIA_TURN_TOKEN`. The provider key remains server-side.

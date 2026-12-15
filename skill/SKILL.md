@@ -44,11 +44,19 @@ text; that requires real-model mode with the operator's own key.
   OpenAI-compatible provider (Gemini included) when the operator
   supplies a server-side provider key, model, and separate browser
   token. It can load recent Shopify orders, customers, and shop
-  policies at startup, keeps per-workspace records in JSON or
-  Postgres, and forces every refund/cancellation to wait for human
-  approval. Approval records the decision; it does not execute the
-  refund inside Shopify. The contract and setup are in
-  `references/turn-contract.md`.
+  policies (at startup, optionally refreshed on a timer), remembers
+  the last 12 messages of the conversation, keeps per-workspace
+  records in JSON or Postgres, and forces every refund/cancellation
+  to wait for human approval. Approval records the decision; it does
+  not execute the refund inside Shopify. The contract, setup, and
+  security model are in `references/turn-contract.md`.
+- **The browser token is public.** Anyone who opens the app can read
+  it. The server shows the model only the orders the conversation
+  names by number (at most 5 per turn) and caps spend; tell the user
+  to set `VEXIA_DAILY_TURN_LIMIT` (and `VEXIA_TRUST_PROXY=1` behind a
+  hosting proxy) before deploying publicly, and to keep
+  `VEXIA_APPROVER_TOKEN` different from the turn token and out of
+  every `VITE_*` variable.
 - **Never put a real provider key in a `VITE_*` variable.** Vite
   bakes every `VITE_*` value into the public JavaScript bundle, so
   a real key belongs only in the buyer's own server-side `/turn`
@@ -150,7 +158,7 @@ It runs, in this order: `npm run build`, `npm run lint`, `npm test`,
 `(cd zig && zig build test --summary all)` (which also builds the
 `vexia-trace` CLI and runs it on both example traces). Each command
 runs directly, without a shell string. Expected counts on a clean
-tree: 264 unit tests, 40 E2E, 56 Go, 79 Rust, 58 Python,
+tree: 269 unit tests, 40 E2E, 69 Go, 79 Rust, 58 Python,
 36 C++ checks, 63 C checks, 15 Zig tests. A check whose command passes
 but whose count differs is reported as FAIL.
 
@@ -215,8 +223,20 @@ git-ignored).
   `zig/.zig-cache/`, `test-results/`, `playwright-report/`). The
   toolchains also use their normal per-user caches (npm, Cargo, Go,
   Zig), and the first `cargo test` downloads crates as noted in step 3.
-- Vexia itself reads only these environment variables: the four
-  `VITE_VEXIA_MODEL_*` settings, `VEXIA_DATA_DIR` (optional data
-  path for the Rust and C++ tools), `PORT` (optional listen port for
-  the Go server), and `PLAYWRIGHT_CHROMIUM_PATH` (optional browser
-  override for tests and the Lighthouse script).
+- Environment variables Vexia reads. Web app: the four
+  `VITE_VEXIA_MODEL_*` settings. Rust and C++ tools: `VEXIA_DATA_DIR`
+  (optional data path). Tests and the Lighthouse script:
+  `PLAYWRIGHT_CHROMIUM_PATH` (optional browser override). Go server
+  (all optional; real-model mode stays off until the operator sets
+  them): `PORT`, `VEXIA_MODEL_PROVIDER`, `VEXIA_MODEL_API_KEY`,
+  `VEXIA_MODEL_NAME`, `VEXIA_MODEL_BASE_URL`,
+  `VEXIA_MODEL_USER_AGENT`, `VEXIA_TURN_TOKEN`,
+  `VEXIA_APPROVER_TOKEN`, `VEXIA_CORS_ORIGIN`, `VEXIA_RATE_PER_MIN`,
+  `VEXIA_DAILY_TURN_LIMIT`, `VEXIA_TRUST_PROXY`, `VEXIA_CONTEXT_MODE`,
+  `VEXIA_DATA_FILE`, `DATABASE_URL`, `VEXIA_WORKSPACE_ID`,
+  `VEXIA_WORKSPACES_JSON`, `VEXIA_WORKSPACE_DATA_FILE`,
+  `VEXIA_WORKSPACES_DATA_FILE`, and the `VEXIA_SHOPIFY_*` settings
+  (`SHOP`, `ACCESS_TOKEN`, `API_VERSION`, `CLIENT_ID`,
+  `CLIENT_SECRET`, `REFRESH_TOKEN`, `REFRESH_MINUTES`). The server
+  sends provider keys only to the configured provider, and Shopify
+  credentials only to the configured `*.myshopify.com` shop.

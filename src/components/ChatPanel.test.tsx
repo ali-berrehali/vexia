@@ -270,4 +270,46 @@ describe('ChatPanel — Phase 3', () => {
       vi.unstubAllEnvs()
     }
   })
+
+  it('in remote mode, sends the conversation and records an approval without touching demo records', async () => {
+    vi.stubEnv('VITE_VEXIA_MODEL_PROVIDER', 'remote')
+    vi.stubEnv('VITE_VEXIA_MODEL_API_KEY', 'test-key-123')
+    const remoteTurn = {
+      answer: 'I prepared a refund of $129.00 for ORD-1042. A human has to approve it.',
+      grounded: true,
+      citations: [{ id: 'ORD-1042', kind: 'order', title: 'Aurora Headphones' }],
+      trace: [{ kind: 'guardrail', label: 'Approval required', detail: 'Refund held.' }],
+      tools: [],
+      explanation: 'Refund policy allows it.',
+      escalated: false,
+      worker: 'refund',
+      requiresApproval: true,
+      pendingAction: {
+        id: 'action-remote-1',
+        kind: 'refund',
+        orderId: 'ORD-1042',
+        amountCents: 12900,
+        summary: 'Refund $129.00 for ORD-1042',
+        status: 'pending',
+        createdAt: '2026-12-15T00:00:00Z',
+      },
+    }
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => remoteTurn })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      render(<ChatPanel />)
+      await sendMessage('Refund ORD-1042 please')
+      await screen.findByText('Approval required')
+      const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string) as {
+        history?: Array<{ role: string }>
+      }
+      expect(body.history?.length).toBeGreaterThan(0)
+      await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+      expect(await screen.findByText(/Vexia does not move money: issue the \$129\.00 refund for order ORD-1042/)).toBeInTheDocument()
+      expect(demoStore.orders.getOne('ORD-1042')!.status).toBe('shipped')
+      expect(screen.getByLabelText('Message the agent')).toBeEnabled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

@@ -16,7 +16,7 @@ type fakeProvider struct {
 	err      error
 }
 
-func (f fakeProvider) Complete(_ context.Context, _, _ string) (string, error) {
+func (f fakeProvider) Complete(_ context.Context, _ string, _ []chatMessage) (string, error) {
 	return f.response, f.err
 }
 
@@ -58,7 +58,7 @@ func TestTurnRequiresConfigurationAndToken(t *testing.T) {
 
 func TestTurnReturnsValidatedModelTurn(t *testing.T) {
 	provider := fakeProvider{response: `{"answer":"Your headphones are shipped.","grounded":true,"citations":[{"id":"ORD-1042","kind":"order","title":"Aurora Headphones"}],"trace":[{"kind":"tool","label":"Look up order","detail":"Found ORD-1042."}],"tools":[{"tool":"lookupOrder","args":{"orderId":"ORD-1042"},"result":"Shipped"}],"explanation":"The order record shows shipped.","escalated":false,"worker":"tracking","generative":{"type":"order-card","order":{"id":"ORD-1042","customerId":"wrong","item":"wrong","amountCents":1,"status":"delivered","tracking":"wrong"}}}`}
-	rec := postTurn(t, configuredTurnMux(provider), "operator-token", `{"prompt":"I bought headphones, where are they?","model":"ignored"}`)
+	rec := postTurn(t, configuredTurnMux(provider), "operator-token", `{"prompt":"I bought headphones, order ORD-1042. Where are they?","model":"ignored"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -73,7 +73,7 @@ func TestTurnReturnsValidatedModelTurn(t *testing.T) {
 
 func TestTurnPreparesRefundForApproval(t *testing.T) {
 	provider := fakeProvider{response: `{"answer":"I prepared the refund for approval.","grounded":true,"citations":[{"id":"KB-1","kind":"article","title":"Refund policy"}],"trace":[{"kind":"guardrail","label":"Approval required","detail":"Refund not executed."}],"tools":[{"tool":"getPolicy","args":{"articleId":"KB-1"},"result":"30 days"}],"explanation":"Policy supports review.","escalated":false,"worker":"refund","pendingAction":{"id":"","kind":"refund","orderId":"ORD-1042","summary":"Refund ORD-1042","status":"approved","createdAt":""}}`}
-	rec := postTurn(t, configuredTurnMux(provider), "operator-token", `{"prompt":"Please give my money back for the headphones"}`)
+	rec := postTurn(t, configuredTurnMux(provider), "operator-token", `{"prompt":"Please give my money back for the headphones, order 1042"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -109,7 +109,7 @@ func TestHTTPProviders(t *testing.T) {
 	}))
 	defer openAIServer.Close()
 	provider := &httpModelProvider{cfg: turnConfig{Provider: "openai-compatible", APIKey: "provider-key", Model: "m", BaseURL: openAIServer.URL}, client: openAIServer.Client()}
-	if got, err := provider.Complete(context.Background(), "system", "user"); err != nil || got != "openai-ok" {
+	if got, err := provider.Complete(context.Background(), "system", []chatMessage{{Role: "user", Content: "user"}}); err != nil || got != "openai-ok" {
 		t.Fatalf("OpenAI-compatible Complete = %q, %v", got, err)
 	}
 
@@ -122,7 +122,7 @@ func TestHTTPProviders(t *testing.T) {
 	}))
 	defer anthropicServer.Close()
 	provider = &httpModelProvider{cfg: turnConfig{Provider: "anthropic", APIKey: "provider-key", Model: "m", BaseURL: anthropicServer.URL}, client: anthropicServer.Client()}
-	if got, err := provider.Complete(context.Background(), "system", "user"); err != nil || got != "anthropic-ok" {
+	if got, err := provider.Complete(context.Background(), "system", []chatMessage{{Role: "user", Content: "user"}}); err != nil || got != "anthropic-ok" {
 		t.Fatalf("Anthropic Complete = %q, %v", got, err)
 	}
 }
@@ -147,9 +147,9 @@ func TestPersistentActionsSurviveReopenAndDecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := &actionHandler{cfg: turnConfig{Token: "operator-token"}, store: reopened}
+	handler := &actionHandler{cfg: turnConfig{Token: "operator-token", ApproverToken: "approver-token"}, store: reopened}
 	req := httptest.NewRequest(http.MethodPost, "/api/actions/action-1/approve", nil)
-	req.Header.Set("Authorization", "Bearer operator-token")
+	req.Header.Set("Authorization", "Bearer approver-token")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
