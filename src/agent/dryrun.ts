@@ -87,7 +87,7 @@ export function simulateDryRun(playbook: Playbook, version: PlaybookVersion, mes
   steps.push({
     kind: 'step',
     label: 'Expected answer',
-    detail: 'The demo engine answered the sample message; see the expected answer below.',
+    detail: 'The local engine answered the sample message; see the expected answer below.',
   })
 
   return {

@@ -326,7 +326,7 @@ export const escalationWorker: Worker = {
     trace.push({
       kind: 'handoff',
       label: 'Escalate to human',
-      detail: 'Customer asked for a human. Marked the conversation for a human handoff (simulated in this demo: no support queue is connected).',
+      detail: 'Customer asked for a human. Marked the conversation for a human handoff (no support queue is connected).',
     })
     return {
       answer:
@@ -334,8 +334,8 @@ export const escalationWorker: Worker = {
       grounded: true,
       citations: [],
       trace,
-      tools: [{ tool: 'escalate', args: { reason: 'customer request' }, result: 'Conversation marked for a human handoff (demo: no support queue is connected).' }],
-      explanation: 'The customer explicitly asked for a human, so the agent marked the conversation for a handoff. In this demo nothing is sent to a real support queue.',
+      tools: [{ tool: 'escalate', args: { reason: 'customer request' }, result: 'Conversation marked for a human handoff (no support queue is connected).' }],
+      explanation: 'The customer explicitly asked for a human, so the agent marked the conversation for a handoff. Nothing is sent to a real support queue.',
       escalated: true,
       worker: 'escalation',
     }
@@ -360,7 +360,7 @@ export const fallbackWorker: Worker = {
       trace.push({
         kind: 'handoff',
         label: 'Escalate to human',
-        detail: 'No grounding for this question, and the workspace escalates ungrounded turns. Marked the conversation for a human handoff (simulated in this demo).',
+        detail: 'No grounding for this question, and the workspace escalates ungrounded turns. Marked the conversation for a human handoff (no support queue is connected).',
       })
       return {
         answer:
@@ -368,7 +368,7 @@ export const fallbackWorker: Worker = {
         grounded: false,
         citations: [],
         trace,
-        tools: [{ tool: 'escalate', args: { reason: 'no grounding' }, result: 'Conversation marked for a human handoff (demo: no support queue is connected).' }],
+        tools: [{ tool: 'escalate', args: { reason: 'no grounding' }, result: 'Conversation marked for a human handoff (no support queue is connected).' }],
         explanation:
           'Nothing in the knowledge base or the workspace records covers this question, and the workspace is set to escalate ungrounded turns, so the agent handed off instead of answering from invented facts.',
         escalated: true,

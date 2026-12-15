@@ -116,7 +116,7 @@ export default function PlaybooksPage() {
           <h1 className="text-2xl font-bold">Playbooks</h1>
           <p className="text-sm text-text-soft">
             Plain-language procedures, versioned, with a dry-run
-            simulator. Note that in this demo the playbooks are only a
+            simulator. Note that here the playbooks are only a
             documentation and simulation surface: they never change what
             the agent answers (the scripted engine does not read them),
             and edits survive only until the page reloads.
@@ -281,7 +281,7 @@ export default function PlaybooksPage() {
                     </p>
                     {!dryRunResult.grounded && (
                       <p className="mt-2 text-sm font-semibold text-amber-700">
-                        Not grounded — the demo engine would refuse rather than guess.
+                        Not grounded — the local engine would refuse rather than guess.
                       </p>
                     )}
                   </Card>

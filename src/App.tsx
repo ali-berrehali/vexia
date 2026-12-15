@@ -38,7 +38,7 @@ export default function App() {
         <aside className="w-60 shrink-0 border-r border-line bg-surface px-4 py-5">
           <div className="px-1 pb-5">
             <Wordmark name="VEXIA" size="md" />
-            <p className="mt-2 text-xs text-text-faint">Vexia · scripted agent-workspace demo</p>
+            <p className="mt-2 text-xs text-text-faint">Vexia · customer-support agent workspace</p>
           </div>
           <nav aria-label="Primary">
             <ul className="space-y-1">
@@ -74,7 +74,7 @@ export default function App() {
               element={
                 <div>
                   <h1 className="text-2xl font-bold">Page not found</h1>
-                  <p className="text-sm text-text-soft">This page does not exist in the demo workspace.</p>
+                  <p className="text-sm text-text-soft">This page does not exist in this workspace.</p>
                 </div>
               }
             />

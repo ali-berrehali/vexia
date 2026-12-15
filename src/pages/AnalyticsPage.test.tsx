@@ -30,7 +30,7 @@ describe('AnalyticsPage', () => {
     expect(screen.getAllByText('90%')).toHaveLength(2)
     expect(screen.getByText('1.2s')).toBeInTheDocument()
     expect(screen.getByText('20%')).toBeInTheDocument()
-    expect(screen.getByText(/Demo sample: 30 turns, 2026-11-27 – 2026-12-03/)).toBeInTheDocument()
+    expect(screen.getByText(/Sample: 30 turns, 2026-11-27 – 2026-12-03/)).toBeInTheDocument()
   })
 
   it('shows the per-worker and per-day tables', () => {

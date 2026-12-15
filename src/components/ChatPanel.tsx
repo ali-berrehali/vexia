@@ -161,7 +161,7 @@ export default function ChatPanel() {
     try {
       turn = await engine.generate(trimmed, toTurnHistory(messages))
     } catch (error) {
-      setModelError(error instanceof Error ? error.message : 'The model engine failed. The demo engine was not used.')
+      setModelError(error instanceof Error ? error.message : 'The model engine failed. The local engine was not used.')
       return
     } finally {
       setWaiting(false)
@@ -407,8 +407,8 @@ export default function ChatPanel() {
 
       {escalated && (
         <p role="status" className="rounded-md bg-violet/15 px-3 py-2 text-sm font-semibold text-violet-700">
-          This conversation was marked for a human handoff. In this demo the handoff is simulated: nothing is sent to a
-          real support queue. Start a new conversation to continue chatting with the demo agent.
+          This conversation was marked for a human handoff. The handoff is recorded locally: nothing is sent to a
+          real support queue. Start a new conversation to continue chatting with the agent.
         </p>
       )}
 

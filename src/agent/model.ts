@@ -55,7 +55,7 @@ export interface ModelEngine {
 }
 
 export class LocalModelEngine implements ModelEngine {
-  readonly name = 'local-demo'
+  readonly name = 'local-engine'
 
   async generate(prompt: string): Promise<AgentTurn> {
     return runAgentTurn(prompt)
@@ -88,7 +88,7 @@ export class RemoteModelEngine implements ModelEngine {
     const timeoutMs = this.config.timeoutMs ?? REMOTE_TIMEOUT_MS
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     const timeoutError = () =>
-      new Error(`The remote model did not answer within ${Math.round(timeoutMs / 1000)} seconds. The demo engine was not used.`)
+      new Error(`The remote model did not answer within ${Math.round(timeoutMs / 1000)} seconds. The local engine was not used.`)
     try {
       let response: Response
       try {
@@ -110,18 +110,18 @@ export class RemoteModelEngine implements ModelEngine {
         throw new Error('The remote model could not be reached. Check the model provider settings.')
       }
       if (!response.ok) {
-        throw new Error(`The remote model returned status ${response.status}. The demo engine was not used.`)
+        throw new Error(`The remote model returned status ${response.status}. The local engine was not used.`)
       }
       let data: unknown
       try {
         data = (await response.json()) as unknown
       } catch {
         if (controller.signal.aborted) throw timeoutError()
-        throw new Error('The remote model returned a response the app cannot read. The demo engine was not used.')
+        throw new Error('The remote model returned a response the app cannot read. The local engine was not used.')
       }
       const turn = parseRemoteTurn(data)
       if (!turn) {
-        throw new Error('The remote model returned a response the app cannot use. The demo engine was not used.')
+        throw new Error('The remote model returned a response the app cannot use. The local engine was not used.')
       }
       return turn
     } finally {

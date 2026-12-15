@@ -33,7 +33,7 @@ export interface WorkspaceSettings {
 export const SETTINGS_STORAGE_KEY = 'vexia-settings-v1'
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
-  workspaceName: 'Vexia demo workspace',
+  workspaceName: 'Vexia workspace',
   modelProvider: 'local',
   modelBaseUrl: 'http://localhost:8080',
   modelName: 'vexia-remote-1',
@@ -71,7 +71,7 @@ export function validateSettings(input: Partial<WorkspaceSettings>): SettingsErr
     }
   }
   if (input.modelProvider !== undefined && input.modelProvider !== 'local' && input.modelProvider !== 'remote') {
-    errors.modelProvider = 'Choose the local demo engine or a remote provider.'
+    errors.modelProvider = 'Choose the local engine or a remote provider.'
   }
   if (input.modelBaseUrl !== undefined && !validUrl(input.modelBaseUrl)) {
     errors.modelBaseUrl = 'Enter a valid base URL, for example http://localhost:8080.'

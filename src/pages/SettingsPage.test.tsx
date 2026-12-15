@@ -23,7 +23,7 @@ describe('SettingsPage', () => {
 
   it('shows the defaults and the effective model config', () => {
     renderPage()
-    expect(screen.getByLabelText('Workspace name')).toHaveValue('Vexia demo workspace')
+    expect(screen.getByLabelText('Workspace name')).toHaveValue('Vexia workspace')
     expect(screen.getByLabelText('Auto-approve refunds up to (dollars)')).toHaveValue(0)
     // The config line mixes plain text and <strong> values, so assert
     // on the values themselves.
@@ -75,15 +75,15 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(loadSettings().workspaceName).toBe('Changed')
     await user.click(screen.getByRole('button', { name: 'Reset to defaults' }))
-    expect(screen.getByLabelText('Workspace name')).toHaveValue('Vexia demo workspace')
-    expect(loadSettings().workspaceName).toBe('Vexia demo workspace')
+    expect(screen.getByLabelText('Workspace name')).toHaveValue('Vexia workspace')
+    expect(loadSettings().workspaceName).toBe('Vexia workspace')
     expect(screen.getByRole('status')).toHaveTextContent('Settings reset to the defaults.')
   })
 
   it('says the chat uses the local engine when remote is saved without an API key', () => {
     saveSettings({ ...DEFAULT_SETTINGS, modelProvider: 'remote' })
     renderPage()
-    expect(screen.getByText('local demo engine')).toBeInTheDocument()
+    expect(screen.getByText('local engine')).toBeInTheDocument()
     expect(screen.getByText(/no API key is set in the environment/)).toBeInTheDocument()
   })
 

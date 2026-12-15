@@ -17,7 +17,7 @@ export default function AgentPage() {
         <Wordmark name="VEXIA" size="lg" />
         <h1 className="pt-3 text-2xl font-bold">Agent workspace</h1>
         <p className="max-w-2xl text-sm text-text-soft">
-          A scripted demo agent — it routes by keyword over demo data
+          A scripted local agent — it routes by keyword over sample data
           rather than using a language model — that looks up records,
           uses tools, explains every answer, and hands off to a human.
           Try a suggestion below — every reply shows its reasoning
@@ -27,7 +27,7 @@ export default function AgentPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: 'Turns in the demo sample', value: String(summary.total) },
+          { label: 'Turns in the sample', value: String(summary.total) },
           { label: 'Contained by the agent', value: formatRate(summary.containmentRate) },
           { label: 'Handed off to humans', value: String(summary.escalated) },
         ].map((stat) => (

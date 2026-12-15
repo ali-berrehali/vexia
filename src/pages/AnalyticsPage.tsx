@@ -47,7 +47,7 @@ export default function AnalyticsPage() {
       <header>
         <h1 className="text-2xl font-bold">Analytics</h1>
         <p className="text-sm text-text-soft">
-          How the agent performs, measured from the demo workspace. Demo sample: {summary.total} turns,{' '}
+          How the agent performs, measured from this workspace. Sample: {summary.total} turns,{' '}
           {SAMPLE_START} – {SAMPLE_END}. Every number below is computed from the rows in the CSV export.
         </p>
       </header>

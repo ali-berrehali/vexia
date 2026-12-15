@@ -91,14 +91,14 @@ export default function SettingsPage() {
 
       <Card
         title="Model provider"
-        description="The local demo engine answers offline with no key. A remote engine needs a provider and a key — the key comes from the environment (VITE_VEXIA_MODEL_API_KEY) and is never stored in these settings."
+        description="The local engine answers offline with no key. A remote engine needs a provider and a key — the key comes from the environment (VITE_VEXIA_MODEL_API_KEY) and is never stored in these settings."
       >
         <div className="space-y-4">
           <Select
             label="Model provider"
             value={form.modelProvider}
             options={[
-              { value: 'local', label: 'Local demo engine' },
+              { value: 'local', label: 'Local engine' },
               { value: 'remote', label: 'Remote provider' },
             ]}
             onChange={(event) => setField('modelProvider', event.target.value as 'local' | 'remote')}
@@ -116,12 +116,12 @@ export default function SettingsPage() {
             onChange={(event) => setField('modelName', event.target.value)}
           />
           <p className="rounded-md border border-line bg-muted/60 px-3 py-2 text-sm text-text-soft">
-            Engine in use: <strong>{engineInUse === 'remote' ? 'remote model' : 'local demo engine'}</strong>.
+            Engine in use: <strong>{engineInUse === 'remote' ? 'remote model' : 'local engine'}</strong>.
             {effective.provider === 'remote' && engineInUse === 'local' && (
               <>
                 {' '}
                 The saved provider is remote, but no API key is set in the environment
-                (VITE_VEXIA_MODEL_API_KEY), so the chat uses the local demo engine.
+                (VITE_VEXIA_MODEL_API_KEY), so the chat uses the local engine.
               </>
             )}{' '}
             Saved configuration: provider <strong>{effective.provider}</strong>, base URL{' '}

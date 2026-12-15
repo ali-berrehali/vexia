@@ -45,7 +45,7 @@ describe('model layer', () => {
 
   it('the local engine answers through the demo engine', async () => {
     const engine = new LocalModelEngine()
-    expect(engine.name).toBe('local-demo')
+    expect(engine.name).toBe('local-engine')
     const turn = await engine.generate('Refund order ORD-1042')
     expect(turn.grounded).toBe(true)
     expect(turn.answer).toContain('ORD-1042')
@@ -53,13 +53,13 @@ describe('model layer', () => {
   })
 
   it('defaults to the local engine when no provider is configured', () => {
-    expect(createModelEngine().name).toBe('local-demo')
+    expect(createModelEngine().name).toBe('local-engine')
     expect(resolveModelConfig().provider).toBe('local')
   })
 
   it('falls back to the local engine when remote is configured without a key', () => {
     vi.stubEnv('VITE_VEXIA_MODEL_PROVIDER', 'remote')
-    expect(createModelEngine().name).toBe('local-demo')
+    expect(createModelEngine().name).toBe('local-engine')
   })
 
   it('creates the remote engine when provider and key are configured', () => {
@@ -82,7 +82,7 @@ describe('model layer', () => {
     expect(config.model).toBe('vexia-x')
     expect(config.apiKey).toBeUndefined()
     // Remote without a key still falls back to the local engine.
-    expect(createModelEngine(config).name).toBe('local-demo')
+    expect(createModelEngine(config).name).toBe('local-engine')
   })
 
   it('the remote engine posts the prompt and returns the parsed turn', async () => {
