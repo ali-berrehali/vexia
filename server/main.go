@@ -15,6 +15,9 @@
 //	GET /api/playbooks               the seeded playbooks with versions
 //	GET /api/articles                knowledge articles, freshest first
 //	GET /api/articles?q=refund       the same articles ranked by a query
+//	POST /turn                       real-model turn (off until configured; see turn.go)
+//	GET /api/actions                 approval queue (needs VEXIA_APPROVER_TOKEN)
+//	POST /api/actions/:id/approve    record a human decision (or /reject)
 //
 // Data model: the server embeds the JSON datasets scripts/seed.py
 // generates into server/data/ (go:embed), so the binary is
@@ -192,8 +195,9 @@ func main() {
 	if err := loadWorkspaceData(os.Getenv("VEXIA_WORKSPACE_DATA_FILE"), s); err != nil {
 		log.Fatalf("vexia-server: cannot load workspace data: %v", err)
 	}
+	shopifyCfg := loadShopifyConfig()
 	shopifyCtx, cancelShopify := context.WithTimeout(context.Background(), 15*time.Second)
-	if err := loadShopifyWorkspace(shopifyCtx, loadShopifyConfig(), s); err != nil {
+	if err := loadShopifyWorkspace(shopifyCtx, shopifyCfg, s); err != nil {
 		cancelShopify()
 		log.Fatalf("vexia-server: cannot load Shopify workspace: %v", err)
 	}
@@ -228,6 +232,14 @@ func main() {
 			cfg.Records = records
 		}
 	}
+	cfg.Live = newLiveStore(s)
+	if every := shopifyRefreshInterval(shopifyCfg); every > 0 {
+		go refreshShopifyLoop(context.Background(), shopifyCfg, s, cfg.Live, every)
+		log.Printf("vexia-server: refreshing Shopify data every %s", every)
+	}
+	if cfg.configured() && cfg.ApproverToken == "" && len(cfg.Workspaces) == 0 {
+		log.Printf("vexia-server: VEXIA_APPROVER_TOKEN is not set; the approval API (/api/actions) stays closed")
+	}
 	mux := newMuxWithTurn(s, cfg)
 	addr := ":" + port
 	log.Printf("vexia-server: listening on %s (%d turns, %d articles, %d playbooks, %d conversations)",
@@ -261,7 +273,12 @@ func newMux(s *store) *http.ServeMux {
 
 func newMuxWithTurn(s *store, cfg turnConfig) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("/turn", &turnHandler{store: s, cfg: cfg, limiter: newFixedWindowLimiter(cfg.RatePerMin)})
+	mux.Handle("/turn", &turnHandler{
+		store:   s,
+		cfg:     cfg,
+		limiter: newFixedWindowLimiter(cfg.RatePerMin),
+		daily:   newDailyLimiter(cfg.DailyLimit),
+	})
 	mux.Handle("/api/actions", &actionHandler{cfg: cfg, store: cfg.Records})
 	mux.Handle("/api/actions/", &actionHandler{cfg: cfg, store: cfg.Records})
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {

@@ -42,7 +42,12 @@ provides their own provider key.
   server implements `POST /turn` for Anthropic or an
   OpenAI-compatible provider. It activates only when the operator
   sets a server-side provider key, model, and separate browser token.
-  The workspace data is still the small demo dataset in this phase.
+  It answers from the demo dataset, from an operator JSON file, or
+  from a Shopify store (recent orders, customers, and policies). It
+  remembers the conversation (the last 12 messages), shows the model
+  only the orders and customers the conversation names, and caps
+  spend per minute and per day. See
+  `skill/references/turn-contract.md` for the security model.
 - **Never put a real provider key in a `VITE_` variable.** Every
   `VITE_*` value is baked into the public JavaScript bundle. A real
   key lives only in your own server-side `/turn` proxy.
@@ -61,7 +66,7 @@ there; the full breakdown is this table.)
 | Language | What it does | Bytes | Tests |
 | --- | --- | --- | --- |
 | 🦀 Rust `cli/` | `vexia-cli` — report containment/resolution/handoff, replay a conversation trace, rank articles | 115,610 | 79 |
-| 🐹 Go `server/` | JSON API — analytics, conversations, playbooks, ranked articles | 59,945 | 53 |
+| 🐹 Go `server/` | JSON API + real-model `POST /turn` (Anthropic / OpenAI-compatible), Shopify loading, approvals, JSON/Postgres records | 149,514 incl. tests | 69 |
 | 🐍 Python `scripts/` | Seed generator (one source of truth) + evaluation harness | 75,866 incl. tests | 58 |
 | ⚙️ C++ `cpp/` | Retrieval/ranking library — hybrid keyword scoring | 38,184 incl. headers | 36 |
 | 🗄️ SQL `db/` | Schema mirroring the real data model, verified in live PostgreSQL 16 | 31,576 | load + views (CI) |
@@ -130,7 +135,7 @@ Every number is computed from the same 30-turn demo sample
 The 3 ungrounded turns are honest refusals — the agent refused rather
 than hallucinated. A refusal is a success, not a failure.
 
-**Quality:** 264 / 264 unit tests (98.4% statement coverage,
+**Quality:** 269 / 269 unit tests (98.4% statement coverage,
 measured over `src/agent` + `src/data` only — UI components and pages
 are outside the coverage scope) ·
 40 / 40 Playwright E2E scenarios · Lighthouse 100 (latest run) across all
@@ -218,7 +223,9 @@ Key architectural ideas (borrowed as **ideas**, not code — see
 | 2 | Design-system components, data layer, playbooks, tests, a11y baseline | **Done** (3 Dec 2026 — 75 tests, 98.63% stmt coverage, axe 0 violations) |
 | 3 | Voice input/output, generative UI, supervisor + workers, human approval | **Done** (3 Dec 2026 — 151 tests, 98.93% stmt coverage, axe 0 violations) |
 | 4 | Analytics, conversations, experiments (A/B), settings, guardrails | **Done** (3 Dec 2026 — 214 tests at the time, 98.75% stmt coverage on src/agent, axe 0 violations) |
-| 5 | Polyglot (C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — current tree: 264 unit + 40 E2E + 79 Rust + 53 Go + 58 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 100 (latest run), browser axe 0) |
+| 5 | Polyglot (C + Zig added), E2E, WCAG AA audit, publish | **Done** (4 Dec 2026 — current tree: 269 unit + 40 E2E + 79 Rust + 69 Go + 58 Python + 36 C++ + 63 C + 15 Zig tests, Lighthouse 100 (latest run), browser axe 0) |
+
+| 6 | Real-model hardening: conversation memory, per-conversation data scoping, separate approver token, rate + daily spend caps, optional Shopify refresh | **Done** (15 Dec 2026 — 269 unit, 69 Go) |
 
 Full detail, verification steps, and done-criteria per phase:
 `docs/PLAN.md`.
@@ -246,7 +253,8 @@ Full detail, verification steps, and done-criteria per phase:
   `VITE_VEXIA_MODEL_API_KEY=…`,
   `VITE_VEXIA_MODEL_BASE_URL=…` (default `http://localhost:8080`),
   `VITE_VEXIA_MODEL_NAME=…`. The remote endpoint is `POST /turn`
-  with `{ prompt, model }`, returning a JSON `AgentTurn` that is
+  with `{ prompt, model, history }` (history: the last 12 messages),
+  returning a JSON `AgentTurn` that is
   validated before use. Run the bundled Go server with
   `VEXIA_MODEL_PROVIDER=anthropic` or `openai-compatible`,
   `VEXIA_MODEL_API_KEY`, `VEXIA_MODEL_NAME`, and `VEXIA_TURN_TOKEN`
@@ -305,7 +313,7 @@ Chrome instead, set `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome`.
 
 ```
 (cd cli && cargo test)        # Rust CLI (79 tests)
-(cd server && go test ./...)  # Go API (53 tests)
+(cd server && go test ./...)  # Go API (69 tests)
 pytest scripts/               # Python seed + eval (58 tests)
 make -C cpp test              # C++ ranking (36 checks)
 make -C c test                # C guardrails (63 checks)

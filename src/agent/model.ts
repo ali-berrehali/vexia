@@ -27,9 +27,31 @@ import { parseRemoteTurn } from './validate'
  * defines the contract.
  */
 
+/** One earlier chat message, sent to a remote engine as context. */
+export interface TurnHistoryEntry {
+  role: 'user' | 'agent'
+  text: string
+}
+
+/** The server accepts at most this many history entries of this length. */
+export const MAX_HISTORY_ENTRIES = 12
+export const MAX_HISTORY_CHARS = 2000
+
+/**
+ * The last messages of a conversation, trimmed to what `POST /turn`
+ * accepts, so a real model can follow up ("yes, refund it") on what
+ * was said before.
+ */
+export function toTurnHistory(messages: readonly { role: 'user' | 'agent'; text: string }[]): TurnHistoryEntry[] {
+  return messages
+    .filter((message) => message.text.trim() !== '')
+    .slice(-MAX_HISTORY_ENTRIES)
+    .map((message) => ({ role: message.role, text: message.text.slice(0, MAX_HISTORY_CHARS) }))
+}
+
 export interface ModelEngine {
   readonly name: string
-  generate(prompt: string): Promise<AgentTurn>
+  generate(prompt: string, history?: readonly TurnHistoryEntry[]): Promise<AgentTurn>
 }
 
 export class LocalModelEngine implements ModelEngine {
@@ -58,7 +80,7 @@ export class RemoteModelEngine implements ModelEngine {
     this.config = config
   }
 
-  async generate(prompt: string): Promise<AgentTurn> {
+  async generate(prompt: string, history: readonly TurnHistoryEntry[] = []): Promise<AgentTurn> {
     const url = `${this.config.baseUrl.replace(/\/$/, '')}/turn`
     // A hung backend must not hang the chat: abort after the timeout,
     // which covers both the request and reading the body.
@@ -76,7 +98,11 @@ export class RemoteModelEngine implements ModelEngine {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${this.config.apiKey}`,
           },
-          body: JSON.stringify({ prompt, model: this.config.model }),
+          body: JSON.stringify({
+            prompt,
+            model: this.config.model,
+            ...(history.length > 0 ? { history: toTurnHistory(history) } : {}),
+          }),
           signal: controller.signal,
         })
       } catch {

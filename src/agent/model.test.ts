@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createModelEngine,
   LocalModelEngine,
+  MAX_HISTORY_CHARS,
+  MAX_HISTORY_ENTRIES,
   RemoteModelEngine,
   resolveModelConfig,
+  toTurnHistory,
 } from './model'
 import { DEFAULT_SETTINGS, saveSettings } from './settings'
 
@@ -187,5 +190,38 @@ describe('model layer', () => {
     )
     const engine = new RemoteModelEngine({ baseUrl: 'https://model.example.test', apiKey: 'k', model: 'm', timeoutMs: 20 })
     await expect(engine.generate('Hello')).rejects.toThrow('did not answer within')
+  })
+
+  it('the remote engine sends the conversation history so a model can follow up', async () => {
+    const fetchMock = mockFetch({ ok: true, status: 200, json: VALID_REMOTE_TURN })
+    vi.stubGlobal('fetch', fetchMock)
+    const engine = new RemoteModelEngine({ baseUrl: 'https://model.example.test', apiKey: 'k', model: 'm' })
+    await engine.generate('yes, refund it', [
+      { role: 'user', text: 'Where is ORD-1043?' },
+      { role: 'agent', text: 'Delivered.' },
+    ])
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(init.body as string) as { prompt: string; history: unknown[] }
+    expect(body.prompt).toBe('yes, refund it')
+    expect(body.history).toEqual([
+      { role: 'user', text: 'Where is ORD-1043?' },
+      { role: 'agent', text: 'Delivered.' },
+    ])
+  })
+
+  it('the remote engine leaves history out when there is none', async () => {
+    const fetchMock = mockFetch({ ok: true, status: 200, json: VALID_REMOTE_TURN })
+    vi.stubGlobal('fetch', fetchMock)
+    await new RemoteModelEngine({ baseUrl: 'https://model.example.test', apiKey: 'k', model: 'm' }).generate('Hi')
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.body as string).not.toContain('history')
+  })
+
+  it('toTurnHistory keeps the last messages within the server limits', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ role: (i % 2 ? 'agent' : 'user') as 'user' | 'agent', text: `m${i}` }))
+    const history = toTurnHistory([...many, { role: 'user', text: '   ' }, { role: 'agent', text: 'x'.repeat(5000) }])
+    expect(history).toHaveLength(MAX_HISTORY_ENTRIES)
+    expect(history.at(-1)!.text).toHaveLength(MAX_HISTORY_CHARS)
+    expect(history.some((entry) => entry.text.trim() === '')).toBe(false)
   })
 })

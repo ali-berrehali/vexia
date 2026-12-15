@@ -64,17 +64,23 @@ func (c turnConfig) workspaceForApproverToken(token string) (string, bool) {
 		}
 		return "", false
 	}
+	// No fallback to the turn token: the turn token ships inside the
+	// public browser bundle, so anyone who opened the app could read it.
+	// Without its own approver token the approval API stays closed.
 	approverToken := c.ApproverToken
-	if approverToken == "" {
-		approverToken = c.Token
+	if approverToken == "" || approverToken == c.Token {
+		return "", false
 	}
-	if approverToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(approverToken)) == 1 {
+	if subtle.ConstantTimeCompare([]byte(token), []byte(approverToken)) == 1 {
 		return c.singleWorkspaceID(), true
 	}
 	return "", false
 }
 
 func validateWorkspaceConfig(cfg turnConfig) error {
+	if cfg.Token != "" && cfg.ApproverToken == cfg.Token {
+		return errors.New("VEXIA_APPROVER_TOKEN must differ from VEXIA_TURN_TOKEN (the turn token is visible in the browser bundle)")
+	}
 	if len(cfg.Workspaces) == 0 {
 		return nil
 	}

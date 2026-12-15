@@ -8,6 +8,7 @@ import {
   refundedCents,
   rejectionMessage,
   remainingRefundCents,
+  remoteApprovalMessage,
 } from './approval'
 
 describe('approval gate', () => {
@@ -209,5 +210,16 @@ describe('approval gate', () => {
     const action = { ...createRefundAction(order), status: 'rejected' as const }
     applyExecutedActions([action])
     expect(demoStore.orders.getOne('ORD-1042')!.status).toBe('shipped')
+  })
+
+  it('remote approvals say what the human must still do and change no demo record', () => {
+    const order = demoStore.orders.getOne('ORD-1042')!
+    const refund = remoteApprovalMessage({ ...createRefundAction(order), amountCents: 4000 })
+    expect(refund).toContain('$40.00')
+    expect(refund).toContain('ORD-1042')
+    expect(refund).toContain('store admin')
+    expect(demoStore.orders.getOne('ORD-1042')!.status).toBe('shipped')
+    const customer = demoStore.customers.getOne('CUS-101')!
+    expect(remoteApprovalMessage(createCancelAction(customer))).toContain('billing system')
   })
 })

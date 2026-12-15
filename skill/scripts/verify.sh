@@ -51,9 +51,9 @@ LOGDIR="$ROOT/verify-logs"
 mkdir -p "$LOGDIR"
 
 # Expected counts on a clean tree of this package.
-EXP_UNIT=264
+EXP_UNIT=269
 EXP_E2E=40
-EXP_GO=56
+EXP_GO=69
 EXP_RUST=79
 EXP_PYTHON=58
 EXP_CPP=36

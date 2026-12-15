@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { newMessageId } from '../agent/ids'
-import { applyExecutedActions, createRefundAction, executeAction, refundNeedsApproval, rejectionMessage } from '../agent/approval'
+import {
+  applyExecutedActions,
+  createRefundAction,
+  executeAction,
+  refundNeedsApproval,
+  rejectionMessage,
+  remoteApprovalMessage,
+} from '../agent/approval'
 import { clearCheckpoint, loadCheckpoint, saveCheckpoint } from '../agent/checkpoints'
 import { formatAmount } from '../agent/demo'
-import { createModelEngine, type ModelEngine } from '../agent/model'
+import { createModelEngine, toTurnHistory, type ModelEngine } from '../agent/model'
 import type { ChatMessage, Order, PendingAction } from '../agent/types'
 import { demoStore, resetDemoRecords } from '../data/store'
 import ApprovalCard from './ApprovalCard'
@@ -152,7 +159,7 @@ export default function ChatPanel() {
     setWaiting(true)
     let turn
     try {
-      turn = await engine.generate(trimmed)
+      turn = await engine.generate(trimmed, toTurnHistory(messages))
     } catch (error) {
       setModelError(error instanceof Error ? error.message : 'The model engine failed. The demo engine was not used.')
       return
@@ -230,6 +237,16 @@ export default function ChatPanel() {
   }
 
   function approveAction(action: PendingAction) {
+    // A real model answers from the operator's own store, which Vexia
+    // cannot change: record the decision and tell the human what to
+    // do, instead of "issuing" a refund against the demo records.
+    if (engine.name === 'remote') {
+      setExecutedActions((previous) => [...previous, { ...action, status: 'approved' }])
+      setPendingAction(null)
+      const note: ChatMessage = { id: newMessageId('confirm'), role: 'agent', text: remoteApprovalMessage(action) }
+      setMessages((previous) => [...previous, note])
+      return
+    }
     const result = executeAction(action)
     setExecutedActions((previous) => [...previous, { ...action, status: 'approved' }])
     setPendingAction(null)

@@ -79,6 +79,19 @@ export interface ActionResult {
  * (the order may have been refunded already by another path), so an
  * approval can never produce a double refund.
  */
+/**
+ * The confirmation for an approval in real-model mode. Vexia records
+ * the decision but never moves money or changes a subscription in the
+ * operator's store, so the message says what the human still has to do.
+ */
+export function remoteApprovalMessage(action: PendingAction): string {
+  if (action.kind === 'refund') {
+    const amount = action.amountCents !== undefined ? `${formatAmount(action.amountCents)} ` : ''
+    return `Approved. Vexia does not move money: issue the ${amount}refund for order ${action.orderId ?? ''} in your store admin, then let the customer know.`
+  }
+  return `Approved. Vexia does not change subscriptions: cancel it for customer ${action.customerId ?? ''} in your billing system, then let the customer know.`
+}
+
 export function executeAction(action: PendingAction): ActionResult {
   if (action.kind === 'refund' && action.orderId) {
     const order = demoStore.orders.getOne(action.orderId)

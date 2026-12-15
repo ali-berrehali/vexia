@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"os"
@@ -88,6 +89,52 @@ func refreshShopifyAccessToken(ctx context.Context, cfg shopifyConfig) (string, 
 		return "", errors.New("Shopify token refresh returned no access token")
 	}
 	return decoded.AccessToken, nil
+}
+
+// shopifyRefreshInterval reads VEXIA_SHOPIFY_REFRESH_MINUTES. Zero (the
+// default) keeps the startup snapshot only.
+func shopifyRefreshInterval(cfg shopifyConfig) time.Duration {
+	if cfg.Shop == "" {
+		return 0
+	}
+	minutes := envInt("VEXIA_SHOPIFY_REFRESH_MINUTES", 0)
+	if minutes <= 0 {
+		return 0
+	}
+	if minutes < 5 {
+		minutes = 5
+	}
+	return time.Duration(minutes) * time.Minute
+}
+
+// refreshShopifyLoop reloads orders, customers, and policies on a
+// timer and swaps them into the live store. A failed refresh keeps
+// the last good data and logs the error, so a Shopify outage never
+// takes the agent down. With a refresh token, each pass exchanges the
+// configured refresh token again; the replacement Shopify returns is
+// deliberately not used, because using it would retire the token in
+// the server environment and the next restart would fail.
+func refreshShopifyLoop(ctx context.Context, cfg shopifyConfig, base *store, live *liveStore, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		next := *base
+		loadCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		err := loadShopifyWorkspace(loadCtx, cfg, &next)
+		cancel()
+		if err != nil {
+			log.Printf("vexia-server: Shopify refresh failed, keeping previous data: %v", err)
+			continue
+		}
+		live.set(&next)
+		log.Printf("vexia-server: Shopify data refreshed (%d orders, %d customers, %d policies)",
+			len(next.Orders), len(next.Customers), len(next.Articles))
+	}
 }
 
 func loadShopifyWorkspace(ctx context.Context, cfg shopifyConfig, s *store) error {
