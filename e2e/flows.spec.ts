@@ -5,7 +5,7 @@ test.describe('agent workspace', () => {
   test('agent page loads with stats, seed messages, and suggestions', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Agent workspace' })).toBeVisible()
-    await expect(page.getByText('Turns in the demo sample')).toBeVisible()
+    await expect(page.getByText('Turns in the sample')).toBeVisible()
     await expect(page.getByText('Contained by the agent')).toBeVisible()
     await expect(conversation(page)).toContainText('Hi, I need help with my order.')
     await expect(page.getByRole('button', { name: 'Where is order ORD-1042?' })).toBeVisible()
@@ -116,7 +116,7 @@ test.describe('agent workspace', () => {
     await askAgent(page, 'Talk to a human')
     const chat = conversation(page)
     await expect(chat).toContainText('handing this conversation to a human agent now')
-    await expect(page.getByText(/marked for a human handoff\. In this demo the handoff is simulated/)).toBeVisible()
+    await expect(page.getByText(/marked for a human handoff\. The handoff is recorded locally/)).toBeVisible()
     await expect(page.getByLabel('Message the agent')).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
   })

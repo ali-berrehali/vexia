@@ -5,7 +5,7 @@ test.describe('settings', () => {
   test('settings page loads with the defaults', async ({ page }) => {
     await page.goto('/settings')
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-    await expect(page.getByLabel('Workspace name')).toHaveValue('Vexia demo workspace')
+    await expect(page.getByLabel('Workspace name')).toHaveValue('Vexia workspace')
     await expect(page.getByLabel('Auto-approve refunds up to (dollars)')).toHaveValue('0')
     await expect(page.getByRole('combobox', { name: 'Model provider' })).toHaveValue('local')
     await expect(page.getByText('API key not set')).toBeVisible()

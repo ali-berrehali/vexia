@@ -35,7 +35,7 @@ export async function withRefundLimit(page: Page, limitCents: number) {
     window.localStorage.setItem(
       'vexia-settings-v1',
       JSON.stringify({
-        workspaceName: 'Vexia demo workspace',
+        workspaceName: 'Vexia workspace',
         modelProvider: 'local',
         modelBaseUrl: 'http://localhost:8787',
         modelName: 'vexia-remote-1',
